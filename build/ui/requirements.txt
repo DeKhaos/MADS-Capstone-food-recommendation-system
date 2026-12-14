@@ -1,0 +1,18 @@
+# Thin UI (Dash) container dependencies - deliberately has NO torch,
+# sentence-transformers, rectools or chromadb: all model/data compute happens
+# in the model-service container (see MODEL_SERVICE_URL in docker-compose.yml).
+# Pins mirror the root requirements.txt where packages overlap.
+dash==4.0.0
+dash-bootstrap-components==2.0.4
+dash-iconify==0.1.2
+dash-bootstrap-templates==2.1.0
+dash_mantine_components==2.6.0
+numpy==1.26.4
+pandas==2.2.3
+plotly==6.5.2
+requests==2.32.5
+certifi==2026.1.4
+python-dotenv==1.2.1
+typer==0.21.1
+loguru==0.7.3
+tqdm==4.67.3

@@ -287,6 +287,9 @@ def load_vector_store(
             embedding_function=embedding_model,
         )
     except Exception:
+        if os.environ["CHROMA_HOST_IP"]:  # initial we try to connect to a remote host, so raise exception
+            raise f"Couldn't connect to the Chroma vectorstore host:{os.environ["CHROMA_HOST_IP"]}"
+        # connect to a local one instead when CHROMA_HOST_IP is None
         print("Couldn't load the remote Chroma vectorstore, switching to local storage.")
         vectorstore = Chroma(
             collection_name=collection_name,

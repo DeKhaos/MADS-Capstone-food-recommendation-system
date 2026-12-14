@@ -1,0 +1,19 @@
+# Thin Dash UI container: renders only, delegates all model/data compute to the
+# model-service. Build context must be the repo root:
+#   docker build -f build/ui/Dockerfile -t ui .
+FROM python:3.11.17-slim
+
+WORKDIR /app
+
+COPY dash_app /app/dash_app
+COPY project_package /app/project_package
+COPY build/ui/requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# ROOT_DIRECTORY points at the mounted ui_feature_constraints.csv (data volume)
+ENV ROOT_DIRECTORY=/app \
+    MODEL_SERVICE_URL=http://model-service:8001
+
+EXPOSE 8080
+
+CMD ["python", "-m", "dash_app.app"]
