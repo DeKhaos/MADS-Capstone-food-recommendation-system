@@ -286,8 +286,8 @@ def load_vector_store(
             collection_name=collection_name,
             embedding_function=embedding_model,
         )
-    except:
-        print("Couldn't load the cloud Chroma vectorstore, switching to local storage.")
+    except Exception:
+        print("Couldn't load the remote Chroma vectorstore, switching to local storage.")
         vectorstore = Chroma(
             collection_name=collection_name,
             embedding_function=embedding_model,
@@ -421,49 +421,6 @@ def get_embedding_model(
     )
 
     return embedding_model
-
-def keep_n_labels(
-    df: pd.DataFrame,
-    feature: str,
-    require_explode: bool = False,
-    labels: Union[List[str],int] = 10
-):
-    """
-    Utilize function set up dataframe for recommendation result analysis. Keep only n top repeated labels.
-
-    Parameters
-    ----------
-
-    df: pd.DataFrame
-        Path to the directory of the model in HuggingFace
-
-    feature: str
-        The column to process.
-
-    require_explode: bool
-        Set to True to convert the feature to long format if the values of feature are list.
-
-    labels:Union[List[str],int]
-        If number, keep the top 'labels'. If a list, will try to retain those labels after filtering.
-
-    Returns
-    ----------
-    process_data: pd.DataFrame
-    """
-
-    process_data = df.copy()
-
-    if  require_explode:
-        process_data = process_data.explode(feature)
-
-    if isinstance(labels,int):
-        retrieve_labels = process_data[feature].value_counts().index[:labels]
-    else:
-        retrieve_labels = labels
-        
-    process_data = process_data.loc[process_data[feature].isin(retrieve_labels)].reset_index(drop = True)
-
-    return process_data
 
 def get_random_weighted_items(
     df: pd.DataFrame,

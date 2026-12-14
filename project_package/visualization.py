@@ -1,8 +1,51 @@
-from typing import List
+from typing import List, Union
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
+
+def keep_n_labels(
+    df: pd.DataFrame,
+    feature: str,
+    require_explode: bool = False,
+    labels: Union[List[str],int] = 10
+):
+    """
+    Utilize function to keep only n top repeated labels.
+
+    Parameters
+    ----------
+    df: pd.DataFrame
+        Dataframe that need to be processed.
+
+    feature: str
+        The column to process.
+
+    require_explode: bool
+        If True, explode feature to long format before counting.
+
+    labels:Union[List[str],int]
+        If a number, keep only n top repeated labels.
+        If a list, retain only the labels given in the list.
+
+    Returns
+    -------
+    process_df: pd.DataFrame
+        Processed dataframe.
+    """
+    process_data = df.copy()
+
+    if  require_explode:
+        process_data = process_data.explode(feature)
+
+    if isinstance(labels,int):
+        retrieve_labels = process_data[feature].value_counts().index[:labels]
+    else:
+        retrieve_labels = labels
+
+    process_data = process_data.loc[process_data[feature].isin(retrieve_labels)].reset_index(drop = True)
+
+    return process_data
 
 def sankey_fig_node_mapping(
     df: pd.DataFrame,
