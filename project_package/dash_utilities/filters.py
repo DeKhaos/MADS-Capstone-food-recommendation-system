@@ -11,17 +11,24 @@ import numpy as np
 import plotly.express as px
 
 from .modals import recommendation_card,recipe_info_modal,visualization_modal
-from ..data_preprocessing.utils import chroma_filter_operator
+from .model_client import THIN_MODE,post_recommend,get_recipe_info
 from ..data_preprocessing.default import (
     USER_SEARCH_TEMPLATE,OPERATOR_MAPPING,TRAIT_MAPPING,DASH_ID_2_DATA_v2,ITEM,
     ITEM_CAT_FEATURES,EXPLODE_ITEM_FEATURES
 )
-from ..modeling.recommendation_utils import recommendation_doc_id_pipeline,generate_recipe_statistic,calculate_ild,keep_n_labels
-from .in_memory_variables import (
-    _app_data
-    )
-from ..visualization import sankey_plot
-from ..aws.data_access import build_s3_client,fetch_s3_bytes
+from ..visualization import sankey_plot,keep_n_labels
+
+if THIN_MODE:
+    # Thin UI mode: all model/data compute happens in the model-service over HTTP.
+    # None of the heavy packages (torch, rectools, chromadb, sklearn) are imported.
+    _app_data = None
+else:
+    from ..data_preprocessing.utils import chroma_filter_operator
+    from ..modeling.recommendation_utils import recommendation_doc_id_pipeline,generate_recipe_statistic,calculate_ild
+    from .in_memory_variables import (
+        _app_data
+        )
+    from ..aws.data_access import build_s3_client,fetch_s3_bytes
 
 if os.environ.get('ROOT_DIRECTORY') is None:
     root_directory = Path(os.getcwd())
@@ -1014,139 +1021,177 @@ def recommendation_filters(search_id,profile_store_id,filter_store_id):
             
             # Handle all reamining shared filters input to the pipeline ---------------------------
 
-            # Check whether we are testing chunk data only, then we need to filter the list of recipe ID
-            # and user ID in related chunk data, as as Chroma vectorstore might return ID out of ID mapping
-            # of testing models.
-            if _app_data['chunk_test']:
-                limit_user_ids = _app_data['user_reviews']["user_id"].unique().tolist()
-            else:
-                limit_user_ids = None
+            if THIN_MODE:
+                # All pipeline compute happens in the model-service. The UI sends raw
+                # inputs and receives render-ready results.
+                result = post_recommend({
+                    "query": query,
+                    "filter_dict": filter_dict,
+                    "profile_dict": profile_dict or {},
+                    "model_type": rec_model,
+                    "pos_rank_bias": pos_rank_bias,
+                    "neg_rank_bias": neg_rank_bias,
+                    "feature_cols": ITEM_CAT_FEATURES,
+                    "n_candidate": n_candidate,
+                    "n_recommendations": n_recommendations,
+                    "n_user": n_user,
+                    "n_rank": n_rank,
+                    "n_top": n_top,
+                    "n_bottom": n_bottom,
+                    "profile_w": profile_w,
+                    "filters_w": filters_w,
+                    "ranker_bias_w": ranker_bias_w,
+                    "health_w": health_w,
+                    "health_name": health_name,
+                })
+                if "error" in result:
+                    notifi = message_pop(result["error"]["title"],result["error"]["message"])
+                    return None,{},notifi
 
-            user_profile = USER_SEARCH_TEMPLATE.format(
-                profile_dict.get("cuisine_select",[]),
-                profile_dict.get("cooking_method_select",[]),
-                profile_dict.get("difficulty_select",[]),
-                profile_dict.get("protein_select",[]),
-                profile_dict.get("fiber_select",[]),
-                profile_dict.get("fat_select",[]),
-                profile_dict.get("carbohydrate_select",[]),
-                profile_dict.get("sodium_select",[])
-            )
-            include_traits.append(
-                (user_profile,profile_w)  # Add User Profile bias for collaboration search
-            )
-
-            # Logic to add Chroma search operator based on exact filters
-            filter_df = pd.DataFrame(filter_dict)
-
-            # Check condition to limit amount of selected items
-            if not filter_df.empty:
-                if 'like_ingredient' in filter_df['filter_name'].values:
-                    n = len(filter_df.loc[filter_df['filter_name']=='like_ingredient','filter_value'].values[0])
-                    if n > 20:
-                        notifi = message_pop("Memory overload","Please select less preferred ingredients, limit is 20.")
-                        return None,recommendation_data,notifi
-                if 'dislike_ingredient' in filter_df['filter_name'].values:
-                    n = len(filter_df.loc[filter_df['filter_name']=='dislike_ingredient'].values[0])
-                    if n > 20:
-                        notifi = message_pop("Memory overload","Please select less preferred ingredients, limit is 20.")
-                        return None,recommendation_data,notifi
-                    
-            # Create filter operators for Chroma vectorstore
-            operator_type_mapping = dict(
-                filter_name = list(OPERATOR_MAPPING.keys()),
-                operator_type = list(OPERATOR_MAPPING.values())
-            )
-            if filter_df.empty:
-                filter_operators = None
-            else:
-                filter_operators = chroma_filter_operator(filter_df,operator_type_mapping,DASH_ID_2_DATA_v2)
-                filter_operators = None if filter_operators == {} else filter_operators
-
-            # Logic to add extra priority trait to query embedding
-            trait_df = filter_df
-            if not trait_df.empty:
-                trait_df = trait_df.loc[
-                    (~(filter_df['filter_value'].isin([None,[]]))) & 
-                    (filter_df['priority_type']=='priority')
-                ]
-            for _,row in trait_df.iterrows():  
-                include_traits.append((
-                    TRAIT_MAPPING[row['filter_name']].format(row['filter_value']),
-                    filters_w
-                ))
-
-            if health_w > 0: # weighted rerank score based on healthy score
-                min_max = constraint_df.loc[constraint_df['feature']=='who_score','value'].tolist()[0]
-                weighted_rank_config = {
-                    "ranker_weight": 1-health_w,
-                    "feature_weight": health_w,
-                    "feature_name": health_name,
-                    "feature_min": min_max[0],
-                    "feature_max": min_max[1]
+                recipe_statistics = result["recipe_statistics"]
+                diversity_score = result["model_statistics"]["diversity_score"]
+                avg_relevent_score = result["model_statistics"]["avg_relevent_score"]
+                avg_fsa_score = result["model_statistics"]["avg_fsa_score"]
+                avg_who_score = result["model_statistics"]["avg_who_score"]
+                recommendation_data = {
+                    "recipe_statistics": recipe_statistics,
+                    "pipeline_info": result["pipeline_info"],
                 }
-
-            query_df,rank_df = recommendation_doc_id_pipeline(
-                data_df = _app_data["recipe_df"],
-                vectorstore = _app_data["vectorstore"],
-                rank_model = _app_data["reranker"],
-                query = query,
-                filters = filter_operators,
-                dataset = _app_data['dataset'],
-                user_profile = user_profile,
-                user_vectorstore = _app_data["user_vectorstore"],
-                recommendation_model = _app_data[rec_model],
-                embedding_model = _app_data["embedding_model"],
-                model_type = rec_model,
-                add_biases = include_traits,
-                remove_biases = exclude_traits,
-                candidate = n_candidate,
-                n_recommendations = n_recommendations,
-                n_user = n_user,
-                n_rank = n_rank,
-                pos_rank_bias = pos_rank_bias,
-                neg_rank_bias = neg_rank_bias,
-                ranker_bias_weight = ranker_bias_w,
-                weighted_rank_config = weighted_rank_config if health_w > 0 else None,
-                limit_user_ids = limit_user_ids,
-                random_state = 0
-            )
-
-            if rank_df.shape[0] == 0:
-                notifi = message_pop("Search result","No match found for the given query & filters")
-                return None,recommendation_data,notifi
-            
-            # Generate statistic for recipe cards and search summary
-            if n_top + n_bottom >= rank_df.shape[0]:
-                display_df = rank_df.copy()
+                rank_list = list(range(len(recipe_statistics)))
             else:
-                combined_indices = np.r_[0:n_top, -n_bottom:0]  # Output top + bottom recommendation
-                display_df = rank_df.iloc[combined_indices]
+                # Check whether we are testing chunk data only, then we need to filter the list of recipe ID
+                # and user ID in related chunk data, as as Chroma vectorstore might return ID out of ID mapping
+                # of testing models.
+                if _app_data['chunk_test']:
+                    limit_user_ids = _app_data['user_reviews']["user_id"].unique().tolist()
+                else:
+                    limit_user_ids = None
 
-            recipe_statistics = generate_recipe_statistic(filter_dict,_app_data['recipe_df'],_app_data['url_df'],display_df)
-            rank_list = list(display_df.index)
-            recommendation_data["recipe_statistics"] = recipe_statistics
+                user_profile = USER_SEARCH_TEMPLATE.format(
+                    profile_dict.get("cuisine_select",[]),
+                    profile_dict.get("cooking_method_select",[]),
+                    profile_dict.get("difficulty_select",[]),
+                    profile_dict.get("protein_select",[]),
+                    profile_dict.get("fiber_select",[]),
+                    profile_dict.get("fat_select",[]),
+                    profile_dict.get("carbohydrate_select",[]),
+                    profile_dict.get("sodium_select",[])
+                )
+                include_traits.append(
+                    (user_profile,profile_w)  # Add User Profile bias for collaboration search
+                )
 
-            recommendation_data['pipeline_info'] = query_df.to_dict()  # save pipeline info for visualization
+                # Logic to add Chroma search operator based on exact filters
+                filter_df = pd.DataFrame(filter_dict)
 
-            # Calculate some statistic for the all query recommendations
-            
-            metric_df = rank_df.merge(_app_data['recipe_df'][[ITEM,'fsa_score','who_score']],how='left',on=ITEM)
-            rec_embeddings = rank_df['page_content'].apply(_app_data["embedding_model"].embed_query)
-            rec_embeddings = np.array(rec_embeddings.tolist())
+                # Check condition to limit amount of selected items
+                if not filter_df.empty:
+                    if 'like_ingredient' in filter_df['filter_name'].values:
+                        n = len(filter_df.loc[filter_df['filter_name']=='like_ingredient','filter_value'].values[0])
+                        if n > 20:
+                            notifi = message_pop("Memory overload","Please select less preferred ingredients, limit is 20.")
+                            return None,recommendation_data,notifi
+                    if 'dislike_ingredient' in filter_df['filter_name'].values:
+                        n = len(filter_df.loc[filter_df['filter_name']=='dislike_ingredient'].values[0])
+                        if n > 20:
+                            notifi = message_pop("Memory overload","Please select less preferred ingredients, limit is 20.")
+                            return None,recommendation_data,notifi
 
-            diversity_score = np.round(calculate_ild(rec_embeddings),4)
-            avg_relevent_score = np.round(float(rank_df['relevance_score'].mean()),4)
-            avg_fsa_score = np.round(metric_df['fsa_score'].mean(),4)
-            avg_who_score = np.round(metric_df['who_score'].mean(),4)
+                # Create filter operators for Chroma vectorstore
+                operator_type_mapping = dict(
+                    filter_name = list(OPERATOR_MAPPING.keys()),
+                    operator_type = list(OPERATOR_MAPPING.values())
+                )
+                if filter_df.empty:
+                    filter_operators = None
+                else:
+                    filter_operators = chroma_filter_operator(filter_df,operator_type_mapping,DASH_ID_2_DATA_v2)
+                    filter_operators = None if filter_operators == {} else filter_operators
 
-            recommendation_data["model_statistics"] = {
-                "avg_relevent_score":avg_relevent_score,
-                "diversity_score":diversity_score,
-                "avg_fsa_score":avg_fsa_score,
-                "avg_who_score":avg_who_score
-            }
-            ###
+                # Logic to add extra priority trait to query embedding
+                trait_df = filter_df
+                if not trait_df.empty:
+                    trait_df = trait_df.loc[
+                        (~(filter_df['filter_value'].isin([None,[]]))) & 
+                        (filter_df['priority_type']=='priority')
+                    ]
+                for _,row in trait_df.iterrows():  
+                    include_traits.append((
+                        TRAIT_MAPPING[row['filter_name']].format(row['filter_value']),
+                        filters_w
+                    ))
+
+                if health_w > 0: # weighted rerank score based on healthy score
+                    min_max = constraint_df.loc[constraint_df['feature']=='who_score','value'].tolist()[0]
+                    weighted_rank_config = {
+                        "ranker_weight": 1-health_w,
+                        "feature_weight": health_w,
+                        "feature_name": health_name,
+                        "feature_min": min_max[0],
+                        "feature_max": min_max[1]
+                    }
+
+                query_df,rank_df = recommendation_doc_id_pipeline(
+                    data_df = _app_data["recipe_df"],
+                    vectorstore = _app_data["vectorstore"],
+                    rank_model = _app_data["reranker"],
+                    query = query,
+                    filters = filter_operators,
+                    dataset = _app_data['dataset'],
+                    user_profile = user_profile,
+                    user_vectorstore = _app_data["user_vectorstore"],
+                    recommendation_model = _app_data[rec_model],
+                    embedding_model = _app_data["embedding_model"],
+                    model_type = rec_model,
+                    add_biases = include_traits,
+                    remove_biases = exclude_traits,
+                    candidate = n_candidate,
+                    n_recommendations = n_recommendations,
+                    n_user = n_user,
+                    n_rank = n_rank,
+                    pos_rank_bias = pos_rank_bias,
+                    neg_rank_bias = neg_rank_bias,
+                    ranker_bias_weight = ranker_bias_w,
+                    weighted_rank_config = weighted_rank_config if health_w > 0 else None,
+                    limit_user_ids = limit_user_ids,
+                    random_state = 0
+                )
+
+                if rank_df.shape[0] == 0:
+                    notifi = message_pop("Search result","No match found for the given query & filters")
+                    return None,recommendation_data,notifi
+
+                # Generate statistic for recipe cards and search summary
+                if n_top + n_bottom >= rank_df.shape[0]:
+                    display_df = rank_df.copy()
+                else:
+                    combined_indices = np.r_[0:n_top, -n_bottom:0]  # Output top + bottom recommendation
+                    display_df = rank_df.iloc[combined_indices]
+
+                recipe_statistics = generate_recipe_statistic(filter_dict,_app_data['recipe_df'],_app_data['url_df'],display_df)
+                rank_list = list(display_df.index)
+                recommendation_data["recipe_statistics"] = recipe_statistics
+
+                recommendation_data['pipeline_info'] = query_df.to_dict()  # save pipeline info for visualization
+
+                # Calculate some statistic for the all query recommendations
+
+                metric_df = rank_df.merge(_app_data['recipe_df'][[ITEM,'fsa_score','who_score']],how='left',on=ITEM)
+                rec_embeddings = rank_df['page_content'].apply(_app_data["embedding_model"].embed_query)
+                rec_embeddings = np.array(rec_embeddings.tolist())
+
+                diversity_score = np.round(calculate_ild(rec_embeddings),4)
+                avg_relevent_score = np.round(float(rank_df['relevance_score'].mean()),4)
+                avg_fsa_score = np.round(metric_df['fsa_score'].mean(),4)
+                avg_who_score = np.round(metric_df['who_score'].mean(),4)
+
+                recommendation_data["model_statistics"] = {
+                    "avg_relevent_score":avg_relevent_score,
+                    "diversity_score":diversity_score,
+                    "avg_fsa_score":avg_fsa_score,
+                    "avg_who_score":avg_who_score
+                }
+                ###
 
             rec_output_template = html.Div([
                 dmc.Text('Recommendation statistics', fw=700,size="lg"),
@@ -1255,7 +1300,8 @@ def recommendation_filters(search_id,profile_store_id,filter_store_id):
             return dash.no_update, dash.no_update
         else:
             plot_df = pd.DataFrame(rec_data['pipeline_info'])
-            plot_df = plot_df.merge(_app_data['recipe_df'][[ITEM,feature]],how='left',on=ITEM)
+            if _app_data is not None:  # thin mode: feature columns already come with pipeline_info
+                plot_df = plot_df.merge(_app_data['recipe_df'][[ITEM,feature]],how='left',on=ITEM)
             explode = feature in EXPLODE_ITEM_FEATURES
 
             if plot_type == 'bar':
@@ -1302,17 +1348,21 @@ def recommendation_filters(search_id,profile_store_id,filter_store_id):
             recipe_name = df['recipe_name'].values[0]
 
             s3_available = False
-            try: 
-                s3_client = build_s3_client(
-                    os.environ['AWS_ACCESS_KEY'],
-                    os.environ['AWS_SECRET_KEY'],
-                    os.environ['AWS_SESSION_TOKEN']
-                )
-                s3_item = json.loads(fetch_s3_bytes(s3_client,f"recipes/{recipe_id}.json"))
-                data_df = pd.DataFrame([s3_item])
-                s3_available = True
-            except:  # not S3 connection not available get default data from repository
-                data_df = _app_data['recipe_df'].loc[_app_data['recipe_df']['recipe_id']==recipe_id]
+            if THIN_MODE:
+                # Thin UI: recipe metadata is served by the model-service
+                data_df = pd.DataFrame([get_recipe_info(recipe_id)])
+            else:
+                try: 
+                    s3_client = build_s3_client(
+                        os.environ['AWS_ACCESS_KEY'],
+                        os.environ['AWS_SECRET_KEY'],
+                        os.environ['AWS_SESSION_TOKEN']
+                    )
+                    s3_item = json.loads(fetch_s3_bytes(s3_client,f"recipes/{recipe_id}.json"))
+                    data_df = pd.DataFrame([s3_item])
+                    s3_available = True
+                except:  # not S3 connection not available get default data from repository
+                    data_df = _app_data['recipe_df'].loc[_app_data['recipe_df']['recipe_id']==recipe_id]
 
             combined_text = []
 

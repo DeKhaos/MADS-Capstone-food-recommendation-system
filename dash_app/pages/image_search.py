@@ -6,8 +6,11 @@ from dash_iconify import DashIconify
 import dash_mantine_components as dmc
 import dash_bootstrap_components as dbc
 
-from project_package.modeling.ingredient_predictor import predict_from_base64
-from project_package.dash_utilities.in_memory_variables import _app_data
+from project_package.dash_utilities.model_client import THIN_MODE, post_image_classify
+
+if not THIN_MODE:
+    from project_package.modeling.ingredient_predictor import predict_from_base64
+    from project_package.dash_utilities.in_memory_variables import _app_data
 
 dash.register_page(__name__, path="/image_search")
 
@@ -133,14 +136,17 @@ def run_ingredient_prediction(click,contents,threshold,top_k):
         return None,False,{"ingredient_predictions":[]}
 
     # Run ingredient prediction
-    predictions = predict_from_base64(
-        contents, 
-        _app_data['image_model'], 
-        _app_data['idx_to_ingredient'], 
-        device = os.environ.get("DEVICE","cpu"),
-        threshold=threshold,
-        topk = top_k
-    )
+    if THIN_MODE:
+        predictions = post_image_classify(contents, threshold, top_k)
+    else:
+        predictions = predict_from_base64(
+            contents, 
+            _app_data['image_model'], 
+            _app_data['idx_to_ingredient'], 
+            device = os.environ.get("DEVICE","cpu"),
+            threshold=threshold,
+            topk = top_k
+        )
 
     if not predictions:
         mess = dmc.Text("No ingredients detected. Try a different photo or change threshold.", c="red")

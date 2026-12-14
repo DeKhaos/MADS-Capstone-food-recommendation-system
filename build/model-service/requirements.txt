@@ -1,0 +1,43 @@
+# model-service (FastAPI) container dependencies.
+# Pins mirror the root requirements.txt where packages overlap.
+fastapi==0.168.0
+uvicorn==0.56.0
+python-dotenv==1.2.1
+loguru==0.7.3
+tqdm==4.67.3
+pandas==2.2.3
+numpy==1.26.4
+nltk==3.9.4
+FlashRank==0.2.10
+onnxruntime==1.22.0
+rank-bm25==0.2.2
+sentence-transformers==5.3.0
+huggingface_hub==1.4.1
+langchain-chroma==1.1.0
+langchain-community==0.4.1
+langchain-huggingface==1.2.1
+chromadb==1.5.9
+scikit-learn==1.3.2
+scipy==1.14.1
+boto3==1.42.84
+psycopg[binary,pool]==3.3.3
+SQLAlchemy==2.0.48
+RecTools==0.18.0
+rectools-lightfm==1.17.3
+lightfm @ git+https://github.com/daviddavo/lightfm.git
+pillow==12.1.0
+plotly==6.5.2
+typer==0.21.1
+# CPU device at runtime (DEVICE=cpu). torch/torchvision come from the PyTorch
+# CPU wheel index (same pattern as the root requirements.txt's cu129 index):
+# much smaller images than the PyPI default, which bundles the multi-GB nvidia-*
+# stack on linux. Torch's core runtime deps are pinned below.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
+filelock==3.20.3
+typing_extensions==4.15.0
+sympy==1.14.0
+networkx==3.5
+jinja2==3.1.6
+fsspec==2025.10.0
