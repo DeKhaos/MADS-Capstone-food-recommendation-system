@@ -1,0 +1,8 @@
+# Build context for build/model-service and build/ui images: only the sources
+# they COPY. Data/models are bind-mounted at runtime, never baked in.
+*
+!project_package/
+!dash_app/
+!build/
+**/__pycache__/
+*.py[codz]
