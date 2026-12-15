@@ -25,10 +25,15 @@ services:
     build:
       context: .
       dockerfile: build/model-service/Dockerfile
+      args:
+        # .env variables drive the image build (compose interpolates .env)
+        PYTORCH_BUILD: ${PYTORCH_BUILD:-cpu}
+        IN_MEMORY_DATA: ${IN_MEMORY_DATA:-chunk}
+        DEVICE: ${DEVICE:-cpu}
     environment:
       ROOT_DIRECTORY: /app
       IN_MEMORY_DATA: ${IN_MEMORY_DATA:-chunk}
-      DEVICE: cpu
+      DEVICE: ${DEVICE:-cpu}
       NTLK_DATA_PATH: /data/nltk_data
       FLASHRANK_PATH: /data/model/flashrank_models
       EMBEDDING_PATH: /data/model/embedding_cache

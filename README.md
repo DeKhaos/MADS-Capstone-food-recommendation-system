@@ -7,6 +7,7 @@
     - [Data access](#data-access)
     - [Credentials](#credentials)
     - [UI initialization](#ui-initialization)
+    - [Containerized services](#containerized-services)
 - [Support materials](#support-materials)
     - [Image multiclassification](#image-multiclassification)
     - [Recommendation models](#recommendation-models)
@@ -82,6 +83,37 @@ To run the web UI locally, you can run the following command, it will host the a
 python -m dash_app.app
 ```
 
+### Containerized services
+
+The application can run as three Docker containers orchestrated by `docker-compose.yml`:
+
+- `chroma`: the official `chromadb/chroma` vector store image (pinned to 1.5.9 to match the Python client)
+- `model-service`: the FastAPI app (source in `service_app/`) hosting the embedding model, FlashRank reranker, rectools recommendation models and the torch ingredient classifier
+- `ui`: the thin Dash app; all model compute happens in `model-service` over HTTP
+
+From the repository root:
+
+```
+docker compose up -d
+```
+
+The UI is served on http://localhost:8080 and the model-service API on http://localhost:8001 (chroma stays on the internal compose network).
+
+Compose reads the `.env` file (see `.env_template`) for configuration:
+
+| Variable | Effect |
+|---|---|
+| `PYTORCH_BUILD` | `cpu` or `cuda`: selects which torch wheels get installed in the `model-service` image |
+| `DEVICE` | passed into the containers; keep `cpu` for CPU-only containers — `cuda` also requires GPU passthrough (e.g. `runtime: nvidia`) |
+| `IN_MEMORY_DATA` | `chunk` (default) or `full` dataset mode |
+| `CHROMA_PERSIST_DIR` | host directory mounted as the chroma data volume |
+| `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service` |
+| `CHROMA_ACCESS_KEY` | chroma client token; the bundled chroma container runs without auth, so any value works |
+
+Data and model files are bind-mounted from the host and never baked into the images, so make sure the required artifacts (recipe/review CSVs, chroma stores, recommendation `.pkl` and ingredient `.pth` models) exist before starting — see [UI initialization](#ui-initialization).
+
+The UI can also run without Docker in single-process mode (models loaded in-process): run `python -m dash_app.app` as described above. The thin-UI HTTP mode is enabled by setting `MODEL_SERVICE_URL`.
+
 ## Support materials 
 
 In the `notebooks` directory. There are many support notebooks used for data preprocessing and model training pipeline.
@@ -109,6 +141,12 @@ The `scripts` directory contains all support scripts for preproducing the featur
 ├── dash_app
 │   ├── pages          <- Web UI pages.
 │   └── assets         <- Web UI assets such as css, png files,etc.
+│
+├── service_app        <- FastAPI model-service app (hosted by the model-service container).
+│
+├── build              <- Dockerfiles and pinned requirements for each container image.
+│
+├── docker-compose.yml <- Orchestrates the chroma, model-service and ui containers.
 │
 ├── data
 │   ├── external       <- Store dummy datasets.
