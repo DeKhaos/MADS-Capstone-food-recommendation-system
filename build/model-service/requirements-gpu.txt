@@ -1,0 +1,8 @@
+# GPU torch variant for the model-service image (PYTORCH_BUILD=cuda in .env).
+# Base deps come first; the torch wheels come from the PyTorch CUDA 12.9 index
+# (same variant as the root requirements.txt). Running needs a GPU: set
+# DEVICE=cuda and pass the GPU through to the container (e.g. runtime: nvidia).
+-r requirements-base.txt
+--extra-index-url https://download.pytorch.org/whl/cu129
+torch==2.8.0+cu129
+torchvision==0.23.0+cu129

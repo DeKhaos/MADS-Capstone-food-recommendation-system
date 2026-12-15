@@ -1,5 +1,7 @@
-# model-service (FastAPI) container dependencies.
-# Pins mirror the root requirements.txt where packages overlap.
+# model-service (FastAPI) container base dependencies (shared by both torch
+# variants). Pins mirror the root requirements.txt where packages overlap.
+# torch/torchvision are NOT here: requirements-cpu.txt / requirements-gpu.txt
+# add them (selected by the PYTORCH_BUILD build arg in docker-compose).
 fastapi==0.168.0
 uvicorn==0.56.0
 python-dotenv==1.2.1
@@ -28,13 +30,7 @@ lightfm @ git+https://github.com/daviddavo/lightfm.git
 pillow==12.1.0
 plotly==6.5.2
 typer==0.21.1
-# CPU device at runtime (DEVICE=cpu). torch/torchvision come from the PyTorch
-# CPU wheel index (same pattern as the root requirements.txt's cu129 index):
-# much smaller images than the PyPI default, which bundles the multi-GB nvidia-*
-# stack on linux. Torch's core runtime deps are pinned below.
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.8.0+cpu
-torchvision==0.23.0+cpu
+# Torch runtime deps shared by both variants.
 filelock==3.20.3
 typing_extensions==4.15.0
 sympy==1.14.0

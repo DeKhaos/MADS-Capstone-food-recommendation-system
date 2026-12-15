@@ -3,6 +3,7 @@
 *
 !project_package/
 !dash_app/
+!service_app/
 !build/
 **/__pycache__/
 *.py[codz]

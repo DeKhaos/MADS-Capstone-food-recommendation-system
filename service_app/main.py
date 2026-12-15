@@ -11,10 +11,9 @@ Required environment variables (set by docker-compose.yml):
     NTLK_DATA_PATH, FLASHRANK_PATH, EMBEDDING_PATH,
     CHROMA_HOST_IP, CHROMA_ACCESS_KEY
 
-Run: python -m service.main  (or via the Dockerfile CMD)
+Run: python -m service_app.main  (or via the Dockerfile CMD)
 """
 import ast
-import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -23,6 +22,7 @@ import numpy as np
 import pandas as pd
 import uvicorn
 from fastapi import FastAPI, HTTPException
+from loguru import logger
 
 from project_package.dash_utilities.in_memory_variables import _app_data
 from project_package.data_preprocessing.default import (
@@ -30,13 +30,12 @@ from project_package.data_preprocessing.default import (
     DASH_ID_2_DATA_v2, USER_SEARCH_TEMPLATE,
 )
 from project_package.data_preprocessing.utils import chroma_filter_operator
-from project_package.modeling.ingredient_predictor import predict_from_base64
+from project_package.modeling.ingredient_predictor import (
+    DEFAULT_THRESH, DEFAULT_TOPK, predict_from_base64,
+)
 from project_package.modeling.recommendation_utils import (
     recommendation_doc_id_pipeline, generate_recipe_statistic, calculate_ild,
 )
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("model-service")
 
 app = FastAPI(title="model-service")
 
@@ -223,8 +222,8 @@ def image_classify(payload: dict[str, Any]):
         _app_data["image_model"],
         _app_data["idx_to_ingredient"],
         device=os.environ.get("DEVICE", "cpu"),
-        threshold=payload.get("threshold", 0.28),
-        topk=payload.get("top_k", 10),
+        threshold=payload.get("threshold", DEFAULT_THRESH),
+        topk=payload.get("top_k", DEFAULT_TOPK),
     )
     return [list(p) for p in predictions]
 

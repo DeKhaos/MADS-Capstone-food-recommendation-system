@@ -1,0 +1,6 @@
+# CPU torch variant for the model-service image (PYTORCH_BUILD=cpu in .env).
+# Base deps come first; the torch wheels come from the PyTorch CPU index.
+-r requirements-base.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
