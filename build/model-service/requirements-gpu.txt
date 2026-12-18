@@ -1,4 +1,4 @@
-# GPU torch variant for the model-service image (PYTORCH_BUILD=cuda in .env).
+# GPU torch variant for the model-service image (PYTORCH_BUILD=gpu in .env).
 # Base deps come first; the torch wheels come from the PyTorch CUDA 12.9 index
 # (same variant as the root requirements.txt). Running needs a GPU: set
 # DEVICE=cuda and pass the GPU through to the container (e.g. runtime: nvidia).

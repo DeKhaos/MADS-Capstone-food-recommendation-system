@@ -288,8 +288,10 @@ def load_vector_store(
         )
     except Exception:
         if os.environ.get("CHROMA_HOST_IP"):  # initial we try to connect to a remote host, so raise exception
-            raise ConnectionError(f"Couldn't connect to the Chroma vectorstore host:{os.environ['CHROMA_HOST_IP']}")
-        # connect to a local one instead when CHROMA_HOST_IP is None
+            host_ip = os.environ['CHROMA_HOST_IP']
+            if host_ip != "chroma":
+                raise ConnectionError(f"Couldn't connect to the Chroma vectorstore host:{host_ip}")
+        # connect to a local one instead when CHROMA_HOST_IP is None or 'chroma' - the container name in docker compose
         print("Couldn't load the remote Chroma vectorstore, switching to local storage.")
         vectorstore = Chroma(
             collection_name=collection_name,

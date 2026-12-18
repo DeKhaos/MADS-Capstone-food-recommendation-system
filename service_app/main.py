@@ -6,13 +6,13 @@ recipe/review CSVs).
 Part of the container-split architecture (see docker-compose.yml):
     chroma (vector store) <- model-service (this) <- ui (thin Dash app)
 
-Required environment variables (set by docker-compose.yml):
-    ROOT_DIRECTORY, IN_MEMORY_DATA, DEVICE,
-    NTLK_DATA_PATH, FLASHRANK_PATH, EMBEDDING_PATH,
-    CHROMA_HOST_IP, CHROMA_ACCESS_KEY
-
-Run: python -m service_app.main  (or via the Dockerfile CMD)
+Can also run standalone outside Docker: from the repo root run
+`python -m service_app.main` (needs the root requirements installed).
 """
+from dotenv import load_dotenv
+
+load_dotenv()  # load .env when running standalone; container env vars take precedence
+
 import ast
 import os
 from pathlib import Path

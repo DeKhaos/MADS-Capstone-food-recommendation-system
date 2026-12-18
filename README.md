@@ -39,22 +39,21 @@ Activate the virtual environment
 source venv/bin/activate
 ```
 
-From the main directory, the users can install the package requirement using the PIP command:
+From the main directory, the users can install the package requirements using the PIP command. `requirements.txt` deliberately excludes `torch` — install the CPU or GPU torch variant on top of it, since pip can't detect your machine's CUDA version upfront:
 
 ```
-pip install -r requirements.txt
+pip install -r requirements-cpu.txt   # CPU-only machines
+# or
+pip install -r requirements-gpu.txt   # CUDA machines (torch==2.8.0+cu129)
 ```
 
-or you can also use the customized Makefile command, which include creating .env variables from template:
+or you can also use the customized Makefile command, which include creating .env variables from template (`PYTORCH_BUILD=cpu|gpu` in `.env` selects the torch wheels, default `cpu`):
 
 ```
 make setup
 ```
 
-There is a few extra libraries that require CUDA but pip can't detect your machine CUDA version upfront, so you have to install it yourself after figure out whether your machine support CUDA and which version it is.
-
-The list of libraries that require CUDA: 
-- `torch` : for example my machine can use `pip install torch --index-url https://download.pytorch.org/whl/cu126`
+If you need a different torch/CUDA build than the pinned one, install it yourself, e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu126`.
 
 ### Data access
 
@@ -103,16 +102,19 @@ Compose reads the `.env` file (see `.env_template`) for configuration:
 
 | Variable | Effect |
 |---|---|
-| `PYTORCH_BUILD` | `cpu` or `cuda`: selects which torch wheels get installed in the `model-service` image |
+| `PYTORCH_BUILD` | `cpu` or `gpu`: selects which torch wheels get installed in the `model-service` image, and which root `requirements-<value>.txt` file `make requirements` installs |
 | `DEVICE` | passed into the containers; keep `cpu` for CPU-only containers — `cuda` also requires GPU passthrough (e.g. `runtime: nvidia`) |
 | `IN_MEMORY_DATA` | `chunk` (default) or `full` dataset mode |
 | `CHROMA_PERSIST_DIR` | host directory mounted as the chroma data volume |
-| `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service` |
+| `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service`; empty/unset falls back to a named Docker volume, where the modules auto-download their caches on first start |
+| `CHROMA_HOST_IP` | unset/empty uses the bundled chroma container; set to a remote host to use an external Chroma server instead |
 | `CHROMA_ACCESS_KEY` | chroma client token; the bundled chroma container runs without auth, so any value works |
 
 Data and model files are bind-mounted from the host and never baked into the images, so make sure the required artifacts (recipe/review CSVs, chroma stores, recommendation `.pkl` and ingredient `.pth` models) exist before starting — see [UI initialization](#ui-initialization).
 
-The UI can also run without Docker in single-process mode (models loaded in-process): run `python -m dash_app.app` as described above. The thin-UI HTTP mode is enabled by setting `MODEL_SERVICE_URL`.
+The thin-UI HTTP mode is enabled by setting `MODEL_SERVICE_URL`, this is meant to run together with other containers to reduce the load on the frontend when running on only 1 process with `docker-compose`. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`). Running this as standalone in thin-UI mode will show you the skeleton of the web UI.
+
+The model-service can also run standalone outside Docker (with the root requirements installed and `.env` filled in): run `python -m service_app.main` from the repository root, then point a thin UI at it via `MODEL_SERVICE_URL=http://localhost:8001`.
 
 ## Support materials 
 
@@ -166,8 +168,8 @@ The `scripts` directory contains all support scripts for preproducing the featur
 │
 ├── scripts            <- Store all script for feature engineering in AWS and Database creation.
 │
-├── requirements.txt   <- The requirements file for reproducing the analysis environment, e.g.
-│                         generated with `pip freeze > requirements.txt`
+├── requirements.txt   <- Base pip requirements (no torch); the torch wheels
+│                         come from requirements-cpu.txt / requirements-gpu.txt
 │
 ├── setup.cfg          <- Configuration file for flake8
 │

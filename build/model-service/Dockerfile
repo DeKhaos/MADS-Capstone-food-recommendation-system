@@ -2,7 +2,7 @@
 # Build context must be the repo root:
 #   docker build -f build/model-service/Dockerfile -t model-service .
 # Build args mirror the .env variables (compose passes them automatically):
-#   PYTORCH_BUILD=cpu|cuda selects the torch wheel variant
+#   PYTORCH_BUILD=cpu|gpu selects the torch wheel variant
 #   IN_MEMORY_DATA=chunk|full, DEVICE=cpu|cuda become runtime defaults
 
 FROM python:3.11.17-slim
@@ -21,7 +21,7 @@ COPY project_package /app/project_package
 COPY build/model-service/requirements-*.txt /app/
 # torch/torchvision pins live in requirements-cpu.txt / requirements-gpu.txt;
 # PYTORCH_BUILD (from .env) selects which one gets installed
-RUN if [ "$PYTORCH_BUILD" = "cuda" ]; then \
+RUN if [ "$PYTORCH_BUILD" = "gpu" ]; then \
         pip install --no-cache-dir -r /app/requirements-gpu.txt; \
     else \
         pip install --no-cache-dir -r /app/requirements-cpu.txt; \

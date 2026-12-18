@@ -5,20 +5,20 @@
 PROJECT_NAME = MADS-Capstone-food-recommendation-system
 PYTHON_VERSION = 3.11
 PYTHON_INTERPRETER = python
+PYTORCH_BUILD := $(or $(PYTORCH_BUILD),$(shell sed -n 's/^PYTORCH_BUILD=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
 
 #################################################################################
 # COMMANDS                                                                      #
 #################################################################################
 
 
-## Install Python dependencies
+## Install Python dependencies (PYTORCH_BUILD=cpu|gpu selects the torch wheels)
 .PHONY: requirements
 requirements:
 	$(PYTHON_INTERPRETER) -m pip install -U pip
-	$(PYTHON_INTERPRETER) -m pip install -r requirements.txt
-	
-## Environment variable setup
+	$(PYTHON_INTERPRETER) -m pip install -r requirements-$(PYTORCH_BUILD).txt
 
+## Environment variable setup
 .PHONY: env
 env:
 	@if [ ! -f .env ]; then \

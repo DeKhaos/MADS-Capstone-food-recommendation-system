@@ -1,0 +1,8 @@
+# GPU torch variant for local development (`make requirements PYTORCH_BUILD=gpu`).
+# Base deps come first; the torch wheels come from the PyTorch CUDA 12.9 index
+# (same variant the monolithic requirements.txt used before the split). Running
+# needs a CUDA GPU with a matching driver.
+-r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu129
+torch==2.8.0+cu129
+torchvision==0.23.0+cu129

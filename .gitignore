@@ -216,6 +216,12 @@ AGENTS.md
 .agents/
 skills-lock.json
 
+#Kubernrtes
+.kube/
+
+#Docker sandbox
+sbxenv.yaml
+
 #Custom folders
 chroma_db/
 !chroma_db/.gitkeep

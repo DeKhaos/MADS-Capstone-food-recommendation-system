@@ -1,13 +1,16 @@
 # Container-split architecture:
 #   chroma (vector store) <- model-service (FastAPI, all models + datasets) <- ui (thin Dash app)
 
-# Host data/model directories are bind-mounted; paths for the nltk/flashrank/
-# embedding caches come from the .env file (compose interpolates it automatically).
+# Host data/model directories are bind-mounted; the nltk/flashrank/embedding
+# cache paths come from .env — when empty/unset they fall back to named Docker
+# volumes (declared at the bottom of this file), and the modules auto-download
+# their caches there on first start.
 
 services:
   chroma:
     image: chromadb/chroma:1.5.9
     # image ENTRYPOINT is already "chroma"; CMD default is "run /config.yaml"
+    profiles: ["chroma"]
     command: run --host 0.0.0.0 --port 8000 --path /data
     volumes:
       # switch CHROMA_PERSIST_DIR in .env to ./data/processed/chroma_db for the full dataset
@@ -15,10 +18,10 @@ services:
     healthcheck:
       # the chroma image ships no python/curl; probe via bash /dev/tcp raw HTTP
       test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/localhost/8000 && printf "GET /api/v2/heartbeat HTTP/1.0\r\n\r\n" >&3 && head -1 <&3 | grep -q "200"']
-      interval: 5s
-      timeout: 3s
-      retries: 24
-      start_period: 10s
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
     # no host port published: reachable only on the compose network
 
   model-service:
@@ -37,30 +40,32 @@ services:
       NTLK_DATA_PATH: /data/nltk_data
       FLASHRANK_PATH: /data/model/flashrank_models
       EMBEDDING_PATH: /data/model/embedding_cache
-      CHROMA_HOST_IP: chroma
+      # unset/empty in .env -> the bundled chroma container on the compose
+      # network; set to a remote host to use an external Chroma server instead
+      CHROMA_HOST_IP: ${CHROMA_HOST_IP:-chroma}
       CHROMA_ACCESS_KEY: ${CHROMA_ACCESS_KEY:-chroma_token}
     volumes:
       - ./data:/app/data:ro
+      - ./data/processed/first_chunk_chroma_db:/app/data/processed/first_chunk_chroma_db
+      - ./data/processed/chroma_db:/app/data/processed/chroma_db
       - ./models:/app/models:ro
-      - type: bind
-        source: ${NTLK_DATA_PATH}
-        target: /data/nltk_data
-      - type: bind
-        source: ${FLASHRANK_PATH}
-        target: /data/model/flashrank_models
-      - type: bind
-        source: ${EMBEDDING_PATH}
-        target: /data/model/embedding_cache
+      # empty .env values fall back to the named volumes declared at the bottom
+      # of this file; they persist across container recreation (but `down -v`
+      # removes them)
+      - ${NTLK_DATA_PATH:-nltk_data}:/data/nltk_data
+      - ${FLASHRANK_PATH:-flashrank_models}:/data/model/flashrank_models
+      - ${EMBEDDING_PATH:-embedding_cache}:/data/model/embedding_cache
     ports:
       - "8001:8001"
     depends_on:
       chroma:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
+      interval: 30s
+      timeout: 30s
+      retries: 3
       start_period: 120s  # startup loads CSVs + all models
 
   ui:
@@ -77,3 +82,10 @@ services:
     depends_on:
       model-service:
         condition: service_healthy
+
+# named-volume fallbacks for the model-service cache mounts (see .env_template):
+# used only when NTLK_DATA_PATH / FLASHRANK_PATH / EMBEDDING_PATH are empty
+volumes:
+  nltk_data:
+  flashrank_models:
+  embedding_cache:

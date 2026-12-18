@@ -16,4 +16,7 @@ ENV ROOT_DIRECTORY=/app \
 
 EXPOSE 8080
 
-CMD ["python", "-m", "dash_app.app"]
+# gunicorn serves the Flask app (server = app.server in dash_app/app.py) with
+# pre-fork workers. --timeout must stay above model_client._TIMEOUT (120s) or
+# slow /recommend proxy calls get their worker killed mid-request.
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--timeout", "150", "dash_app.app:server"]

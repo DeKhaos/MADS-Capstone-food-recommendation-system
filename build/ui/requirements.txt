@@ -7,6 +7,7 @@ dash-bootstrap-components==2.0.4
 dash-iconify==0.1.2
 dash-bootstrap-templates==2.1.0
 dash_mantine_components==2.6.0
+gunicorn==27.0.1
 numpy==1.26.4
 pandas==2.2.3
 plotly==6.5.2

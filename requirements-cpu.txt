@@ -1,0 +1,7 @@
+# CPU torch variant for local development (default: `make requirements` or
+# `make requirements PYTORCH_BUILD=cpu`). Base deps come first; the torch wheels
+# come from the PyTorch CPU index.
+-r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
