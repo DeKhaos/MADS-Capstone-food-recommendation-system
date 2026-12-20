@@ -9,9 +9,10 @@ import dash_bootstrap_components as dbc
 import pandas as pd
 import numpy as np
 import plotly.express as px
+import requests
 
 from .modals import recommendation_card,recipe_info_modal,visualization_modal
-from .model_client import THIN_MODE,post_recommend,get_recipe_info
+from .model_client import THIN_MODE,MODEL_SERVICE_URL,post_recommend,get_recipe_info
 from ..data_preprocessing.default import (
     USER_SEARCH_TEMPLATE,OPERATOR_MAPPING,TRAIT_MAPPING,DASH_ID_2_DATA_v2,ITEM,
     ITEM_CAT_FEATURES,EXPLODE_ITEM_FEATURES
@@ -1024,26 +1025,35 @@ def recommendation_filters(search_id,profile_store_id,filter_store_id):
             if THIN_MODE:
                 # All pipeline compute happens in the model-service. The UI sends raw
                 # inputs and receives render-ready results.
-                result = post_recommend({
-                    "query": query,
-                    "filter_dict": filter_dict,
-                    "profile_dict": profile_dict or {},
-                    "model_type": rec_model,
-                    "pos_rank_bias": pos_rank_bias,
-                    "neg_rank_bias": neg_rank_bias,
-                    "feature_cols": ITEM_CAT_FEATURES,
-                    "n_candidate": n_candidate,
-                    "n_recommendations": n_recommendations,
-                    "n_user": n_user,
-                    "n_rank": n_rank,
-                    "n_top": n_top,
-                    "n_bottom": n_bottom,
-                    "profile_w": profile_w,
-                    "filters_w": filters_w,
-                    "ranker_bias_w": ranker_bias_w,
-                    "health_w": health_w,
-                    "health_name": health_name,
-                })
+                try:
+                    result = post_recommend({
+                        "query": query,
+                        "filter_dict": filter_dict,
+                        "profile_dict": profile_dict or {},
+                        "model_type": rec_model,
+                        "pos_rank_bias": pos_rank_bias,
+                        "neg_rank_bias": neg_rank_bias,
+                        "feature_cols": ITEM_CAT_FEATURES,
+                        "n_candidate": n_candidate,
+                        "n_recommendations": n_recommendations,
+                        "n_user": n_user,
+                        "n_rank": n_rank,
+                        "n_top": n_top,
+                        "n_bottom": n_bottom,
+                        "profile_w": profile_w,
+                        "filters_w": filters_w,
+                        "ranker_bias_w": ranker_bias_w,
+                        "health_w": health_w,
+                        "health_name": health_name,
+                    })
+                except requests.exceptions.RequestException:
+                    # model-service unreachable: popup instead of a dead button
+                    notifi = message_pop(
+                        "Model service unavailable",
+                        f"Could not reach the model-service. "
+                        "Check MODEL_SERVICE_URL and make sure the model-service is running."
+                    )
+                    return None,{},notifi
                 if "error" in result:
                     notifi = message_pop(result["error"]["title"],result["error"]["message"])
                     return None,{},notifi

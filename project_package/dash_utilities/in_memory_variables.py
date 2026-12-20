@@ -7,6 +7,8 @@ from pathlib import Path
 
 from flashrank import Ranker
 from rectools.models import load_model
+from colorama import Fore,Style
+import torch
 
 from ..modeling.recommendation_utils import get_embedding_model,load_vector_store
 from ..modeling.ingredient_predictor import load_model as load_image_model
@@ -117,3 +119,14 @@ if full_data!="full":
 
 _app_data['image_model'] = image_model
 _app_data['idx_to_ingredient'] = idx_to_ing
+
+# Terminal notifications
+device = os.environ.get("DEVICE", "cpu")
+cuda_available = torch.cuda.is_available()
+print(
+    Fore.BLUE +
+    f"Models: running on" 
+    + Fore.RED
+    + f" {'GPU' if (device == 'cuda' and cuda_available) else 'CPU'} " +Fore.BLUE
+)
+print(Fore.BLUE + "Dataset mode: " + Fore.RED + f"{full_data}" + Style.RESET_ALL)

@@ -145,8 +145,8 @@ def run_ingredient_prediction(click,contents,threshold,top_k):
             # model-service URL unset/unreachable: popup instead of a dead button
             notifi = [dict(
                 title="Model service unavailable",
-                message=f"Could not reach the image classification service ({MODEL_SERVICE_URL}). "
-                        "Check MODEL_SERVICE_URL and that the model-service container is running.",
+                message=f"Could not reach the model-service. "
+                        "Check MODEL_SERVICE_URL and make sure the model-service is running.",
                 color="red",
                 action="show",
                 autoClose=4000,

@@ -11,8 +11,17 @@ via in_memory_variables), which keeps single-process development working.
 import os
 import requests
 
+from colorama import Fore,Style
+
 MODEL_SERVICE_URL = os.environ.get("MODEL_SERVICE_URL", "").rstrip("/")
 THIN_MODE = bool(MODEL_SERVICE_URL) or os.environ.get("THIN_MODE", "").strip().lower() == "true"
+
+if THIN_MODE:
+    print(
+        Fore.BLUE +
+        "THIN UI MODE actived: model compute delegated to model-service, if any."
+        + Style.RESET_ALL
+    )
 
 # The recommendation pipeline (embedding + BM25 + reranking of up to a few
 # hundred documents) can be slow if run CPU and not GPU; be generous with timeout.
