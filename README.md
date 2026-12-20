@@ -4,10 +4,11 @@
 - [About this project](#about-this-project)
 - [Getting started](#getting-started)
     - [Environment Setup](#environment-setup)
-    - [Data access](#data-access)
-    - [Credentials](#credentials)
+    - [Data & models access](#data--models-access)
+    - [Credentials & configuration](#credentials--configuration)
     - [UI initialization](#ui-initialization)
     - [Containerized services](#containerized-services)
+    - [Legacy Docker single-container](#legacy-docker-single-container)
 - [Support materials](#support-materials)
     - [Image multiclassification](#image-multiclassification)
     - [Recommendation models](#recommendation-models)
@@ -55,28 +56,45 @@ make setup
 
 If you need a different torch/CUDA build than the pinned one, install it yourself, e.g. `pip install torch --index-url https://download.pytorch.org/whl/cu126`.
 
-### Data access
+### Data & models access
 
 The data we used for this project is a combination of two datasets which are available for download from Kaggle.
 
 - [Food.com - Recipes and Reviews](https://www.kaggle.com/datasets/irkaal/foodcom-recipes-and-reviews)
 - [foodRecSys-V1](https://www.kaggle.com/datasets/elisaxxygao/foodrecsysv1)
 
+We only saved a a few small chunks of processed datasets in the repository for demo purpose. To download the entire datasets, vector databases, and models trained the full dataset, please refer to [Food recipes & reviews for recommendation system](https://www.kaggle.com/datasets/dekhaos/food-recipes-and-reviews-for-recommendation-system) for full installation guide.
+
 NOTE: 
 
-We have already cut the cleaned & processed dataset into chunks which allowed us to save the data in the repository. To combine the chunks into full datasets, you can use the utility function at in `project_package.data_collection.utility` or take a look at notebook No.6 for implementation.
+To be able to run the UI application as demo with at least chunk datasets. You would need to download:
+- Chunk Chroma vectorstore cache to `data/processed/first_chunk_chroma_db`
+- Image classification model to `models/ingredient_models`
 
-### Credentials
+### Credentials & configuration
 
-In the `.env` file (or `.env_template` if you haven't run `make setup`). There are some key variables that are required to host the application in AWS. If you don't play to deploy it in the cloud, you can just fill in the path to store the models then run the application locally.
+In the `.env` file (or `.env_template` if you haven't run `make setup`). There are some key variables that are required to host the application in AWS. If you don't plan to deploy it in the cloud, you can just fill in the paths to store the models then run the application locally. Some of the important configurations are:
+
+| Variable | Effect |
+|---|---|
+| `PYTORCH_BUILD` | `cpu` or `gpu`: selects which torch wheels get installed in the `model-service` image (and the legacy root image via `make docker-build`), and which root `requirements-<value>.txt` file `make requirements` installs |
+| `DEVICE` | `cpu` or `cuda`: passed into the containers and read by the app/model-service at runtime. Keep `cpu` unless you also set `PYTORCH_BUILD=gpu` and GPU passthrough — `DEVICE=cuda` in a CPU-only container fails with "Torch not compiled with CUDA enabled" |
+| `NVIDIA_RUNTIME` | empty (default): CPU containers. Set to `nvidia` (together with `DEVICE=cuda` and `PYTORCH_BUILD=gpu`) to switch on GPU: `make compose-up` then includes `docker-compose.gpu.yml` (nvidia GPU reservation for `model-service`) and `make docker-run` passes `--gpus all`. Requires an NVIDIA driver visible to Docker (e.g: Docker Desktop: WSL2 backend with GPU support enabled) |
+| `IN_MEMORY_DATA` | `chunk` (default) or `full` dataset mode |
+| `DASH_DEBUG_MODE` | `false` (default) or `true`: Dash UI debug mode|
+| `THIN_MODE` | `false` (default) or `true`: Use to test UI skeleton in development (work with legacy Dockerfile & local UI run), can normally be ignored|
+| `CHROMA_PERSIST_DIR` | host directory mounted as the chroma data volume |
+| `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service`; empty/unset falls back to a named Docker volume, where the modules auto-download their caches on first start |
+| `CHROMA_HOST_IP` | unset/empty uses the bundled chroma container; set to a remote host to use an external Chroma server instead |
+| `CHROMA_ACCESS_KEY` | chroma client token; the bundled chroma container runs without auth, so any value works |
 
 ### UI initialization
 
-We have a few models in `models/recommendation_models/first_chunk` trained using the first chunk of csv files only. Models trained on fulldataset can be downloaded from Kaggle and copy to `models/recommendation_models/full_dataset` to use.
+We have a few models available in `models/recommendation_models/first_chunk` trained using the first chunk of datasets only. Models trained on fulldataset can be downloaded from Kaggle and copy to `models/recommendation_models/full_dataset` to use.
 
-For image classification models, due to storage limit in Github we can't create a toy version. Please follow the instruction in the relevant notebooks to train the models and copy it to `models/ingredient_models` to use the `image_search` page.
+For image classification models, due to storage limit in Github we can't create a toy version. Please follow the instruction in the relevant notebooks to retrain the models and copy it to `models/ingredient_models` to use the `image_search` page, or refer to [Data & models access](#data--models-access) on how to download.
 
-To run the web UI locally, you can run the following command, it will host the application in local port 8080. Please note if this is the first time you run the application, it will download some embedding models and nltk packages.
+To run the web UI locally, you can run the following command, it will host the application in local port 8080. Please note if this is the first time you run the application, it will attempt to download some embedding models and nltk packages.
 
 ```
 python -m dash_app.app
@@ -96,39 +114,44 @@ From the repository root:
 docker compose up -d
 ```
 
+To utilize your nvidia GPU to run models instead (`DEVICE=cuda` + `PYTORCH_BUILD=gpu` in `.env`), set `NVIDIA_RUNTIME=nvidia` and run:
+
+```
+make compose-up`
+```
+
 The UI is served on http://localhost:8080 and the model-service API on http://localhost:8001 (chroma stays on the internal compose network).
 
-Compose reads the `.env` file (see `.env_template`) for configuration:
+The thin-UI HTTP mode is enabled, this is meant to run together with other containers to reduce the load on the frontend when running on only 1 process with `docker-compose`. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`).
 
-| Variable | Effect |
-|---|---|
-| `PYTORCH_BUILD` | `cpu` or `gpu`: selects which torch wheels get installed in the `model-service` image, and which root `requirements-<value>.txt` file `make requirements` installs |
-| `DEVICE` | passed into the containers; keep `cpu` for CPU-only containers — `cuda` also requires GPU passthrough (e.g. `runtime: nvidia`) |
-| `IN_MEMORY_DATA` | `chunk` (default) or `full` dataset mode |
-| `CHROMA_PERSIST_DIR` | host directory mounted as the chroma data volume |
-| `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service`; empty/unset falls back to a named Docker volume, where the modules auto-download their caches on first start |
-| `CHROMA_HOST_IP` | unset/empty uses the bundled chroma container; set to a remote host to use an external Chroma server instead |
-| `CHROMA_ACCESS_KEY` | chroma client token; the bundled chroma container runs without auth, so any value works |
+The model-service can also run standalone outside Docker (with the root requirements installed and `.env` filled in): run `python -m service_app.main` from the repository root.
 
-Data and model files are bind-mounted from the host and never baked into the images, so make sure the required artifacts (recipe/review CSVs, chroma stores, recommendation `.pkl` and ingredient `.pth` models) exist before starting — see [UI initialization](#ui-initialization).
+### Legacy Docker single-container
 
-The thin-UI HTTP mode is enabled by setting `MODEL_SERVICE_URL`, this is meant to run together with other containers to reduce the load on the frontend when running on only 1 process with `docker-compose`. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`). Running this as standalone in thin-UI mode will show you the skeleton of the web UI.
+The root `Dockerfile` builds an all-in-one image (UI + models in one container). It reads the same `.env`-driven variables as the compose setup, via Makefile targets that interpolate `.env` at build/run time:
 
-The model-service can also run standalone outside Docker (with the root requirements installed and `.env` filled in): run `python -m service_app.main` from the repository root, then point a thin UI at it via `MODEL_SERVICE_URL=http://localhost:8001`.
+From the repository root:
+
+```
+make docker-build        
+make docker-run
+```
+
+The UI is served on http://localhost:8080.
 
 ## Support materials 
 
 In the `notebooks` directory. There are many support notebooks used for data preprocessing and model training pipeline.
 
-There is a inbuilt `project_package` package for the project which store all functionalities used in the notebook and the Dash UI application. You can be import it directly with `import project_package`.
+There is a in-built `project_package` package for the project which store all functionalities used in the notebook and the Dash UI application. You can be import it directly with `import project_package`.
 
 ### Image multiclassification
 
-To create the `torch` models used in the UI for image tasks, please look at notebook No.4. The trained model should be saved to `models/ingredient_models/best_ingredient_model_cosine.pth`.
+To retrain the `torch` models used in the UI for image tasks, please look at notebook No.4. The trained model should be saved to path `models/ingredient_models/best_ingredient_model_cosine.pth`.
 
 ### Recommendation models
 
-To retrain the the recommendation models on full dataset (saved in `data`), please take a look at notebook No.6.
+To retrain the the recommendation models on full dataset, please take a look at notebook No.6.
 
 ### AWS Bedrock feature engineering
 
