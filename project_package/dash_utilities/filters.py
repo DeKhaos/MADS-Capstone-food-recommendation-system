@@ -728,7 +728,7 @@ def recommendation_filters(search_id,profile_store_id,filter_store_id):
                                     {"label": "LightFM", "value": "hybrid",
                                      "label_id":f"{search_id}_hybrid_tooltip"}
                                 ],
-                                value="hybrid",
+                                value="item-content",
                                 id=f"{search_id}_rec_model_switch",
                                 inline=True,
                                 className="mb-1"

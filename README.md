@@ -65,7 +65,7 @@ The data we used for this project is a combination of two datasets which are ava
 
 We only saved a a few small chunks of processed datasets in the repository for demo purpose. To download the entire datasets, vector databases, and models trained the full dataset, please refer to [Food recipes & reviews for recommendation system](https://www.kaggle.com/datasets/dekhaos/food-recipes-and-reviews-for-recommendation-system) for full installation guide.
 
-NOTE: 
+<u>NOTE:</u>
 
 To be able to run the UI application as demo with at least chunk datasets. You would need to download:
 - Chunk Chroma vectorstore cache to `data/processed/first_chunk_chroma_db`
@@ -125,6 +125,10 @@ The UI is served on http://localhost:8080 and the model-service API on http://lo
 The thin-UI HTTP mode is enabled, this is meant to run together with other containers to reduce the load on the frontend when running on only 1 process with `docker-compose`. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`).
 
 The model-service can also run standalone outside Docker (with the root requirements installed and `.env` filled in): run `python -m service_app.main` from the repository root.
+
+<u>NOTE:</u>
+
+After building the images, it will be used for the next rerun of make commands, so to change the `PYTORCH_BUILD` you would need to delete the images and build again.
 
 ### Legacy Docker single-container
 

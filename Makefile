@@ -46,6 +46,7 @@ setup: requirements env
 ## model-service) when NVIDIA_RUNTIME=nvidia in .env
 .PHONY: compose-up
 compose-up:
+	docker compose down
 	docker compose -f docker-compose.yml $(if $(filter nvidia,$(NVIDIA_RUNTIME)),-f docker-compose.gpu.yml,) up -d
 
 ## Build the legacy single-container image; .env drives PYTORCH_BUILD/DEVICE/IN_MEMORY_DATA
@@ -57,7 +58,8 @@ docker-build:
 ## container-side paths below are forced with -e (-e wins over --env-file)
 .PHONY: docker-run
 docker-run:
-	docker run -d --rm --name capstone_ui --env-file .env \
+	docker rm -f capstone_ui
+	docker run -d --name capstone_ui --env-file .env \
 		-e ROOT_DIRECTORY=/app \
 		-e IN_MEMORY_DATA=$(IN_MEMORY_DATA) \
 		-e DEVICE=$(DEVICE) \
