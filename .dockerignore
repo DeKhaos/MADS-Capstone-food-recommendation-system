@@ -1,9 +1,15 @@
 # Build context for build/model-service and build/ui images: only the sources
 # they COPY. Data/models are bind-mounted at runtime, never baked in.
+# The legacy root Dockerfile also needs the root metadata/requirements files.
 *
 !project_package/
 !dash_app/
 !service_app/
 !build/
+!pyproject.toml
+!setup.cfg
+!README.md
+!LICENSE
+!requirements*.txt
 **/__pycache__/
 *.py[codz]

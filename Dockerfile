@@ -1,24 +1,37 @@
+# Legacy single-container image (all services in 1 container).
+# Build args mirror the .env variables; use `make docker-build` which reads .env,
+# or pass them manually:
+#   docker build --build-arg PYTORCH_BUILD=gpu --build-arg DEVICE=cuda -t capstone_image .
 FROM python:3.11.17
+
+ARG PYTORCH_BUILD=cpu
+ARG DEVICE=cpu
+ARG IN_MEMORY_DATA=chunk
 
 WORKDIR /app
 
 RUN apt-get update && \
     apt-get install -y git && \
     rm -rf /var/lib/apt/lists/*
-    
+
 COPY --parents project_package dash_app /app/
 COPY pyproject.toml README.md LICENSE setup.cfg /app/
-COPY requirements.txt .
-
-RUN pip install --no-cache-dir -r requirements.txt
+# torch/torchvision pins live in requirements-cpu.txt / requirements-gpu.txt;
+# PYTORCH_BUILD (from .env) selects which one gets installed
+COPY requirements*.txt /app/
+RUN if [ "$PYTORCH_BUILD" = "gpu" ]; then \
+        pip install --no-cache-dir -r /app/requirements-gpu.txt; \
+    else \
+        pip install --no-cache-dir -r /app/requirements-cpu.txt; \
+    fi
 
 RUN ["mkdir", "-p","/data/model"]
 
-ENV NTLK_DATA_PATH=/data/nltk_data
-ENV FLASHRANK_PATH=/data/model/flashrank_models
-ENV EMBEDDING_PATH=/data/model/embedding_cache
-ENV IN_MEMORY_DATA=chunk
-ENV DEVICE=cpu
+ENV NTLK_DATA_PATH=/data/nltk_data \
+    FLASHRANK_PATH=/data/model/flashrank_models \
+    EMBEDDING_PATH=/data/model/embedding_cache \
+    IN_MEMORY_DATA=${IN_MEMORY_DATA} \
+    DEVICE=${DEVICE}
 
 EXPOSE 8080
 

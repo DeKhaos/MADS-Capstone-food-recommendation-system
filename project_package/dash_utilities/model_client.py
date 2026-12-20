@@ -12,7 +12,7 @@ import os
 import requests
 
 MODEL_SERVICE_URL = os.environ.get("MODEL_SERVICE_URL", "").rstrip("/")
-THIN_MODE = bool(MODEL_SERVICE_URL)
+THIN_MODE = bool(MODEL_SERVICE_URL) or os.environ.get("THIN_MODE", "").strip().lower() == "true"
 
 # The recommendation pipeline (embedding + BM25 + reranking of up to a few
 # hundred documents) can be slow if run CPU and not GPU; be generous with timeout.

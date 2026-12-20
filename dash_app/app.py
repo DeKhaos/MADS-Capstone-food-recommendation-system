@@ -126,5 +126,6 @@ if __name__ == '__main__':
     app.run(
         host ="0.0.0.0",
         port=8080,
-        debug=False
+        # DASH_DEBUG_MODE in .env controls dash debug mode for local runs
+        debug=os.environ.get("DASH_DEBUG_MODE", "false").strip().lower() == "true"
     )

@@ -6,6 +6,15 @@ PROJECT_NAME = MADS-Capstone-food-recommendation-system
 PYTHON_VERSION = 3.11
 PYTHON_INTERPRETER = python
 PYTORCH_BUILD := $(or $(PYTORCH_BUILD),$(shell sed -n 's/^PYTORCH_BUILD=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
+DEVICE := $(or $(DEVICE),$(shell sed -n 's/^DEVICE=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
+IN_MEMORY_DATA := $(or $(IN_MEMORY_DATA),$(shell sed -n 's/^IN_MEMORY_DATA=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),chunk)
+NTLK_DATA_PATH := $(shell sed -n 's/^NTLK_DATA_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
+FLASHRANK_PATH := $(shell sed -n 's/^FLASHRANK_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
+EMBEDDING_PATH := $(shell sed -n 's/^EMBEDDING_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
+
+# GPU switch: empty/unset = CPU containers; "nvidia" makes compose-up include
+# docker-compose.gpu.yml (deploy GPU reservation) and docker-run pass --gpus all
+NVIDIA_RUNTIME := $(shell sed -n 's/^NVIDIA_RUNTIME=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
 
 #################################################################################
 # COMMANDS                                                                      #
@@ -32,6 +41,38 @@ env:
 setup: requirements env
 	@echo "Environment and dependencies are ready."
 
+
+## docker compose up; includes docker-compose.gpu.yml (GPU reservation for
+## model-service) when NVIDIA_RUNTIME=nvidia in .env
+.PHONY: compose-up
+compose-up:
+	docker compose -f docker-compose.yml $(if $(filter nvidia,$(NVIDIA_RUNTIME)),-f docker-compose.gpu.yml,) up -d
+
+## Build the legacy single-container image; .env drives PYTORCH_BUILD/DEVICE/IN_MEMORY_DATA
+.PHONY: docker-build
+docker-build:
+	docker build --build-arg PYTORCH_BUILD=$(PYTORCH_BUILD) --build-arg DEVICE=$(DEVICE) --build-arg IN_MEMORY_DATA=$(IN_MEMORY_DATA) -t capstone_image .
+
+## Run the legacy single-container image. --env-file passes .env at runtime, but the
+## container-side paths below are forced with -e (-e wins over --env-file)
+.PHONY: docker-run
+docker-run:
+	docker run -d --rm --name capstone_ui --env-file .env \
+		-e ROOT_DIRECTORY=/app \
+		-e IN_MEMORY_DATA=$(IN_MEMORY_DATA) \
+		-e DEVICE=$(DEVICE) \
+		-e NTLK_DATA_PATH=/data/nltk_data \
+		-e FLASHRANK_PATH=/data/model/flashrank_models \
+		-e EMBEDDING_PATH=/data/model/embedding_cache \
+		$(if $(filter nvidia,$(NVIDIA_RUNTIME)),--gpus all,) \
+		-v $(PWD)/data:/app/data:ro \
+		-v $(PWD)/data/processed/first_chunk_chroma_db:/app/data/processed/first_chunk_chroma_db \
+		-v $(PWD)/data/processed/chroma_db:/app/data/processed/chroma_db \
+		-v $(PWD)/models:/app/models:ro \
+		-v $(if $(strip $(NTLK_DATA_PATH)),$(strip $(NTLK_DATA_PATH)),nltk_data):/data/nltk_data \
+		-v $(if $(strip $(FLASHRANK_PATH)),$(strip $(FLASHRANK_PATH)),flashrank_models):/data/model/flashrank_models \
+		-v $(if $(strip $(EMBEDDING_PATH)),$(strip $(EMBEDDING_PATH)),embedding_cache):/data/model/embedding_cache \
+		-p 8080:8080 capstone_image
 
 ## Delete all compiled Python files
 .PHONY: clean

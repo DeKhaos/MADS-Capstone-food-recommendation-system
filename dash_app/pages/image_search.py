@@ -1,12 +1,13 @@
 import os
 
+import requests
 import dash
 from dash import html, dcc, callback, Input,Output,State
 from dash_iconify import DashIconify
 import dash_mantine_components as dmc
 import dash_bootstrap_components as dbc
 
-from project_package.dash_utilities.model_client import THIN_MODE, post_image_classify
+from project_package.dash_utilities.model_client import THIN_MODE, MODEL_SERVICE_URL, post_image_classify
 
 if not THIN_MODE:
     from project_package.modeling.ingredient_predictor import predict_from_base64
@@ -122,6 +123,7 @@ def update_output(contents):
     Output(f'{page_name}_ingre_pred_container', "children"),
     Output(f'{page_name}_prediction_collapse2',"is_open"),
     Output({"page":page_name,"type":"input_store"},'data'),
+    Output("notification-container", "sendNotifications", allow_duplicate=True),
     Input(f'{page_name}_button', "n_clicks"),
     State(f"{page_name}_upload_image", "contents"),
     State(f"{page_name}_ingre_threshold","value"),
@@ -133,11 +135,24 @@ def run_ingredient_prediction(click,contents,threshold,top_k):
     Run ingredient prediction.
     """
     if contents is None:
-        return None,False,{"ingredient_predictions":[]}
+        return None,False,{"ingredient_predictions":[]},None
 
     # Run ingredient prediction
     if THIN_MODE:
-        predictions = post_image_classify(contents, threshold, top_k)
+        try:
+            predictions = post_image_classify(contents, threshold, top_k)
+        except requests.exceptions.RequestException:
+            # model-service URL unset/unreachable: popup instead of a dead button
+            notifi = [dict(
+                title="Model service unavailable",
+                message=f"Could not reach the image classification service ({MODEL_SERVICE_URL}). "
+                        "Check MODEL_SERVICE_URL and that the model-service container is running.",
+                color="red",
+                action="show",
+                autoClose=4000,
+                withCloseButton=True
+            )]
+            return None,False,{"ingredient_predictions":[]},notifi
     else:
         predictions = predict_from_base64(
             contents, 
@@ -150,14 +165,14 @@ def run_ingredient_prediction(click,contents,threshold,top_k):
 
     if not predictions:
         mess = dmc.Text("No ingredients detected. Try a different photo or change threshold.", c="red")
-        return mess,True,{"ingredient_predictions":[]}
+        return mess,True,{"ingredient_predictions":[]},None
 
     badges = dmc.Group(
         [dmc.Badge(f"{name} ({conf:.0%})", variant="outline") 
          for name, conf in predictions],
         gap="xs"
     )
-    return badges,True,{"ingredient_predictions":predictions}
+    return badges,True,{"ingredient_predictions":predictions},None
 
 @callback(
     Output({"page":page_name,"type":"input_store"},'data',allow_duplicate=True),
