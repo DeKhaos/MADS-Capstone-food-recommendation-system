@@ -1,0 +1,9 @@
+apiVersion: v2
+name: capstone
+description: >-
+  Kubernetes deployment of the MADS capstone food-recommendation stack:
+  the docker-compose split architecture (chroma vector store <- model-service
+  FastAPI <- thin Dash ui) as Deployments + Services + PVCs.
+type: application
+version: 0.2.0
+appVersion: "0.1.0"

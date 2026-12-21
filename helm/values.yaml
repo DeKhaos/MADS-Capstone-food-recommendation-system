@@ -1,0 +1,85 @@
+# Default values — the Kubernetes counterpart of docker-compose.yml + .env_template.
+# One chart serves both targets: a Docker Desktop kind cluster and a Raspberry Pi
+# cluster. No separate Pi file — set the *Path/hostPath keys below on the machine
+# that runs the cluster.
+#
+# .env mapping (helm-up does the reading — helm can't read .env itself):
+#   IN_MEMORY_DATA  -> modelService.inMemoryData        (always passed by make helm-up)
+#   DEVICE           -> modelService.device             (always passed by make helm-up)
+#   NVIDIA_RUNTIME   -> nvidia: make helm-up includes values-gpu.yaml automatically
+#   NTLK_DATA_PATH / FLASHRANK_PATH / EMBEDDING_PATH
+#                 -> modelService.ntlkDataPath / flashrankPath / embeddingPath
+#                    make helm-up passes these via --set ONLY when they are POSIX-absolute
+#                    (start with /). Windows (E:\...) or relative values fall back to the
+#                    shared dynamic cache PVC — the k8s analogue of compose's
+#                    ${VAR:-named-volume} fallback. A hostPath PV can never point at E:\...
+#                    from a Linux node, so filtering them out is correct, not a limitation.
+#
+# Storage sourcing:
+#   Datasets/models (modelService.repoHostPath, chroma.hostPath): ALWAYS static hostPath
+#   PVs (templates/static-volumes.yaml) — both keys are REQUIRED (the chart fails with a
+#   message when empty). Set them to the path as seen by the cluster nodes:
+#     repoHostPath = repo root (data/ + models/ mounted RO via subPath at /app/data+/app/models)
+#     chroma.hostPath = the Chroma store dir for the mode: chunk -> <repo>/data/processed/
+#       first_chunk_chroma_db, full -> <repo>/data/processed/chroma_db (mounted RW)
+#   Cache paths (ntlkDataPath/flashrankPath/embeddingPath): empty -> one shared dynamic PVC;
+#   POSIX path -> that path's own static PV (make helm-up passes the .env ones when absolute).
+#
+#   On Docker Desktop kind nodes a hostPath can only reference a path INSIDE the node
+#   container (E:\... is invisible) — use a node-local path (e.g. /tmp/capstone-repo)
+#   seeded with the repo data, and pin the pods with nodeSelector (or seed every node).
+#
+# Images: model-service:latest / ui:latest must exist on EVERY node that schedules them
+# (build on each Pi with `make helm-build`, or push to a registry and set image.repository).
+# chroma uses the public image, pinned like docker-compose.yml.
+
+chroma:
+  # bundled Chroma vector store (compose profile "chroma"). Set false to run without it:
+  # model-service then falls back to local Chroma storage (PersistentClient) under
+  # /app/data/processed — the chart mounts the two store dirs RW for exactly that.
+  enabled: true
+  image: chromadb/chroma:1.5.9
+  # REQUIRED when enabled: path to the Chroma store dir as seen by the cluster nodes,
+  # mounted RW (chroma writes its sqlite/WAL here — never read-only):
+  #   chunk mode -> <repo>/data/processed/first_chunk_chroma_db
+  #   full mode  -> <repo>/data/processed/chroma_db
+  hostPath: ""
+  nodeSelector: {} # e.g. {kubernetes.io/hostname: pi-server} — multi-node: pin to the data node
+  persistence:
+    size: 2Gi # capacity recorded on the static PV (hostPath is not actually quota'd)
+
+modelService:
+  image: model-service:latest
+  imagePullPolicy: IfNotPresent
+  inMemoryData: chunk # chunk|full — selects CSV chunks + recommendation models
+  device: cpu # cpu|cuda — cuda only together with a gpu-built image (values-gpu.yaml)
+  chromaHostIp: "" # set to use an external Chroma server; empty = bundled chroma or local fallback
+  chromaAccessToken: chroma_token # CHROMA_ACCESS_KEY; any value works against the bundled chroma (no auth)
+  # --- REQUIRED: repo root as seen by the cluster nodes. data/ + models/ are mounted RO
+  # via subPath at /app/data + /app/models (compose parity); the two Chroma store dirs
+  # are additionally mounted RW (local-Chroma fallback when chroma.enabled=false). ---
+  repoHostPath: ""
+  # cache paths: empty = share one dynamic PVC; POSIX path = own static PV. make helm-up
+  # passes the .env values through when they are POSIX-absolute (see header).
+  ntlkDataPath: "" # .env NTLK_DATA_PATH; mounted RW
+  flashrankPath: "" # .env FLASHRANK_PATH; mounted RW
+  embeddingPath: "" # .env EMBEDDING_PATH; mounted RW
+  nodeSelector: {} # e.g. {kubernetes.io/hostname: pi-server} — multi-node: pin to the data node
+  service:
+    type: NodePort # ClusterIP works too; NodePort exposes it on the host like compose does
+    port: 8001
+    nodePort: 30001
+  persistence:
+    dataSize: 5Gi # capacity recorded on the static data PV
+    cacheSize: 2Gi # shared dynamic cache PVC for whichever cache paths are empty
+    cacheStorageClass: ""
+  resources: {} # no limits by default, same as compose; values-gpu.yaml adds the GPU reservation
+
+ui:
+  image: ui:latest
+  imagePullPolicy: IfNotPresent
+  service:
+    type: NodePort
+    port: 8080
+    nodePort: 30080
+  resources: {}

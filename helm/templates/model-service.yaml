@@ -1,0 +1,175 @@
+{{- /*
+CHROMA_HOST_IP resolution (mirrors docker-compose.yml):
+  1. modelService.chromaHostIp set  -> use it (external Chroma server)
+  2. else chroma.enabled            -> the bundled chroma Service name (DNS, like the compose network)
+  3. else                           -> unset; the app falls back to local Chroma storage
+                                         under /app/data/processed/<chroma dir>
+
+Storage sourcing (see values.yaml): the datasets/models ALWAYS come from the static
+hostPath PV of the repo (modelService.repoHostPath, required — rendered by
+static-volumes.yaml). The cache mounts are dynamic-or-static per cache path value.
+*/}}
+{{- if not .Values.modelService.repoHostPath }}
+{{- fail "modelService.repoHostPath is required: the datasets/models are always served from a static hostPath PV. Set it in helm/values.yaml to the repo root path as seen by the node running model-service (Pi: e.g. /home/pi/MADS-Capstone-food-recommendation-system; Docker Desktop kind nodes: a path inside the node container such as /tmp/capstone-repo, seeded with the repo data/ + models/)." }}
+{{- end }}
+{{- $chromaHost := .Values.modelService.chromaHostIp | default "" -}}
+{{- if and (not $chromaHost) .Values.chroma.enabled -}}
+{{- $chromaHost = include "capstone.chroma.fullname" . -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "capstone.modelService.fullname" . }}
+  labels:
+    {{- include "capstone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: model-service
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO PVC: a rolling update would fight over the single volume
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: model-service
+  template:
+    metadata:
+      labels:
+        {{- include "capstone.labels" . | nindent 8 }}
+        app.kubernetes.io/component: model-service
+    spec:
+      {{- with .Values.modelService.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: model-service
+          image: {{ .Values.modelService.image }}
+          imagePullPolicy: {{ .Values.modelService.imagePullPolicy }}
+          env:
+            - name: ROOT_DIRECTORY
+              value: /app
+            - name: IN_MEMORY_DATA
+              value: {{ .Values.modelService.inMemoryData | quote }}
+            - name: DEVICE
+              value: {{ .Values.modelService.device | quote }}
+            # cache paths: the image ENV already sets these; explicit for compose parity
+            - name: NTLK_DATA_PATH
+              value: /data/nltk_data
+            - name: FLASHRANK_PATH
+              value: /data/model/flashrank_models
+            - name: EMBEDDING_PATH
+              value: /data/model/embedding_cache
+            {{- if $chromaHost }}
+            - name: CHROMA_HOST_IP
+              value: {{ $chromaHost | quote }}
+            {{- end }}
+            - name: CHROMA_ACCESS_KEY
+              value: {{ .Values.modelService.chromaAccessToken | quote }}
+          ports:
+            - name: http
+              containerPort: 8001
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60 # 10 min: first start downloads the HF/nltk/flashrank caches + loads all models
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            # /app/data is ro (compose parity: ./data is ro there too). The two Chroma
+            # store dirs are mounted RW on top of it — the local-Chroma fallback
+            # (PersistentClient, used when no CHROMA_HOST_IP) writes sqlite/WAL there.
+            - name: data
+              mountPath: /app/data
+              subPath: data
+              readOnly: true
+            - name: data
+              mountPath: /app/models
+              subPath: models
+              readOnly: true
+            - name: data
+              mountPath: /app/data/processed/first_chunk_chroma_db
+              subPath: data/processed/first_chunk_chroma_db
+            - name: data
+              mountPath: /app/data/processed/chroma_db
+              subPath: data/processed/chroma_db
+            # cache mounts: each cache path is individually sourceable (values.yaml);
+            # the empty ones share one dynamic PVC (subdirs auto-created by the kubelet)
+            - name: nltk-cache
+              mountPath: /data/nltk_data
+              {{- if not .Values.modelService.ntlkDataPath }}
+              subPath: nltk_data
+              {{- end }}
+            - name: flashrank-cache
+              mountPath: /data/model/flashrank_models
+              {{- if not .Values.modelService.flashrankPath }}
+              subPath: flashrank_models
+              {{- end }}
+            - name: embedding-cache
+              mountPath: /data/model/embedding_cache
+              {{- if not .Values.modelService.embeddingPath }}
+              subPath: embedding_cache
+              {{- end }}
+          {{- with .Values.modelService.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "capstone.modelService.fullname" . }}-data
+        - name: nltk-cache
+          persistentVolumeClaim:
+            claimName: {{ include "capstone.modelService.fullname" . }}-{{ if .Values.modelService.ntlkDataPath }}nltk-cache{{ else }}cache{{ end }}
+        - name: flashrank-cache
+          persistentVolumeClaim:
+            claimName: {{ include "capstone.modelService.fullname" . }}-{{ if .Values.modelService.flashrankPath }}flashrank-cache{{ else }}cache{{ end }}
+        - name: embedding-cache
+          persistentVolumeClaim:
+            claimName: {{ include "capstone.modelService.fullname" . }}-{{ if .Values.modelService.embeddingPath }}embedding-cache{{ else }}cache{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "capstone.modelService.fullname" . }}
+  labels:
+    {{- include "capstone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: model-service
+spec:
+  type: {{ .Values.modelService.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.modelService.service.port }}
+      targetPort: http
+      {{- if eq .Values.modelService.service.type "NodePort" }}
+      nodePort: {{ .Values.modelService.service.nodePort }}
+      {{- end }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: model-service
+{{- if or (not .Values.modelService.ntlkDataPath) (not .Values.modelService.flashrankPath) (not .Values.modelService.embeddingPath) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "capstone.modelService.fullname" . }}-cache
+  labels:
+    {{- include "capstone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: model-service
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .Values.modelService.persistence.cacheStorageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.modelService.persistence.cacheSize }}
+{{- end }}

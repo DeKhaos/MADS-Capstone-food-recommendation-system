@@ -8,9 +8,12 @@ PYTHON_INTERPRETER = python
 PYTORCH_BUILD := $(or $(PYTORCH_BUILD),$(shell sed -n 's/^PYTORCH_BUILD=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
 DEVICE := $(or $(DEVICE),$(shell sed -n 's/^DEVICE=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
 IN_MEMORY_DATA := $(or $(IN_MEMORY_DATA),$(shell sed -n 's/^IN_MEMORY_DATA=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),chunk)
-NTLK_DATA_PATH := $(shell sed -n 's/^NTLK_DATA_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
-FLASHRANK_PATH := $(shell sed -n 's/^FLASHRANK_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
-EMBEDDING_PATH := $(shell sed -n 's/^EMBEDDING_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
+# Cache paths: helm-up passes them to helm only when POSIX-absolute (start with /) —
+# Windows (E:\...) or relative values fall back to the shared dynamic cache PVC, since a
+# hostPath PV can never reference them from a Linux node. Env/CLI overrides win, like above.
+NTLK_DATA_PATH := $(or $(NTLK_DATA_PATH),$(shell sed -n 's/^NTLK_DATA_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'))
+FLASHRANK_PATH := $(or $(FLASHRANK_PATH),$(shell sed -n 's/^FLASHRANK_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'))
+EMBEDDING_PATH := $(or $(EMBEDDING_PATH),$(shell sed -n 's/^EMBEDDING_PATH=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'))
 
 # GPU switch: empty/unset = CPU containers; "nvidia" makes compose-up include
 # docker-compose.gpu.yml (deploy GPU reservation) and docker-run pass --gpus all
@@ -107,6 +110,45 @@ test:
 
 
 #################################################################################
+# KUBERNETES (helm)                                                           #
+################################################################################
+
+HELM_RELEASE := $(or $(HELM_RELEASE),capstone)
+HELM_NAMESPACE := $(or $(HELM_NAMESPACE),capstone)
+
+## Build the model-service + ui images for kubernetes mode (.env drives PYTORCH_BUILD/DEVICE/IN_MEMORY_DATA).
+## Cluster only sees images built by its own daemon, so we might need to push it to a registry later.
+.PHONY: helm-build
+helm-build:
+	docker build -f build/model-service/Dockerfile \
+		--build-arg PYTORCH_BUILD=$(PYTORCH_BUILD) \
+		--build-arg IN_MEMORY_DATA=$(IN_MEMORY_DATA) \
+		--build-arg DEVICE=$(DEVICE) \
+		-t model-service:latest .
+	docker build -f build/ui/Dockerfile -t ui:latest .
+
+## helm upgrade --install into the HELM_NAMESPACE (default capstone); includes values-gpu.yaml
+## when NVIDIA_RUNTIME=nvidia in .env (mirrors compose-up). Passes IN_MEMORY_DATA/DEVICE and
+## the POSIX-absolute NTLK_DATA_PATH/FLASHRANK_PATH/EMBEDDING_PATH from .env as --set.
+## The required static-mount paths (modelService.repoHostPath, chroma.hostPath) are set in
+## helm/values.yaml — they must be paths that exist on the cluster nodes, not .env values.
+.PHONY: helm-up
+helm-up:
+	helm upgrade --install $(HELM_RELEASE) ./helm -n $(HELM_NAMESPACE) --create-namespace \
+		--set modelService.inMemoryData=$(IN_MEMORY_DATA) \
+		--set modelService.device=$(DEVICE) \
+		$(if $(filter /%,$(NTLK_DATA_PATH)),--set modelService.ntlkDataPath=$(NTLK_DATA_PATH),) \
+		$(if $(filter /%,$(FLASHRANK_PATH)),--set modelService.flashrankPath=$(FLASHRANK_PATH),) \
+		$(if $(filter /%,$(EMBEDDING_PATH)),--set modelService.embeddingPath=$(EMBEDDING_PATH),) \
+		$(if $(filter nvidia,$(NVIDIA_RUNTIME)),-f helm/values-gpu.yaml,)
+
+## Remove the helm release (the dynamic cache PVC is deleted with it; static hostPath dirs survive)
+.PHONY: helm-down
+helm-down:
+	helm uninstall $(HELM_RELEASE) -n $(HELM_NAMESPACE)
+
+
+################################################################################
 # PROJECT RULES                                                                 #
 #################################################################################
 

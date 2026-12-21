@@ -1,0 +1,61 @@
+{{/*
+Statically bound hostPath volumes: the datasets/models ALWAYS use them (modelService.
+repoHostPath + chroma.hostPath are required — the chart fails when empty, see
+model-service.yaml / chroma.yaml), and so does any cache path with a value. For every
+such value, a hostPath-type PV plus a pre-bound PVC (volumeName) is rendered here.
+Deleting these PVCs never touches the host directory (hostPath has no provisioner
+cleanup), so `helm-down` -> reinstall stays clean. Empty cache values render nothing
+here — those mounts use one shared dynamic PVC instead (model-service.yaml).
+
+`type: Directory` fails fast (clear mount error) when the path is missing on the scheduling
+node; cache dirs use DirectoryOrCreate so a fresh path is created and the app can download
+into it. storageClassName is "" on both sides so no default-StorageClass can interfere.
+*/}}
+{{- $statics := dict -}}
+{{- if and .Values.chroma.enabled .Values.chroma.hostPath -}}
+{{- $_ := set $statics "chroma-data" (dict "name" (printf "%s-data" (include "capstone.chroma.fullname" .)) "path" .Values.chroma.hostPath "size" .Values.chroma.persistence.size "type" "Directory" "component" "chroma") -}}
+{{- end -}}
+{{- if .Values.modelService.repoHostPath -}}
+{{- $_ := set $statics "ms-data" (dict "name" (printf "%s-data" (include "capstone.modelService.fullname" .)) "path" .Values.modelService.repoHostPath "size" .Values.modelService.persistence.dataSize "type" "Directory" "component" "model-service") -}}
+{{- end -}}
+{{- range $key, $path := dict "nltk" .Values.modelService.ntlkDataPath "flashrank" .Values.modelService.flashrankPath "embedding" .Values.modelService.embeddingPath -}}
+{{- if $path -}}
+{{- $_ := set $statics (printf "ms-%s-cache" $key) (dict "name" (printf "%s-%s-cache" (include "capstone.modelService.fullname" $) $key) "path" $path "size" $.Values.modelService.persistence.cacheSize "type" "DirectoryOrCreate" "component" "model-service") -}}
+{{- end -}}
+{{- end -}}
+{{- range $key, $vol := $statics }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ $vol.name }}-pv
+  labels:
+    {{- include "capstone.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $vol.component }}
+spec:
+  capacity:
+    storage: {{ $vol.size }}
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: ""
+  hostPath:
+    path: {{ $vol.path | quote }}
+    type: {{ $vol.type }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $vol.name }}
+  labels:
+    {{- include "capstone.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $vol.component }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ""
+  volumeName: {{ $vol.name }}-pv
+  resources:
+    requests:
+      storage: {{ $vol.size }}
+{{- end }}

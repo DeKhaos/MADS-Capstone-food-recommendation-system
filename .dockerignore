@@ -1,11 +1,13 @@
 # Build context for build/model-service and build/ui images: only the sources
-# they COPY. Data/models are bind-mounted at runtime, never baked in.
+# they COPY. Data/models are bind-mounted at runtime (compose) / seeded into
+# PVCs (kubernetes), never baked in — except the one CSV the thin UI needs.
 # The legacy root Dockerfile also needs the root metadata/requirements files.
 *
 !project_package/
 !dash_app/
 !service_app/
 !build/
+!data/processed/ui_feature_constraints.csv
 !pyproject.toml
 !setup.cfg
 !README.md
