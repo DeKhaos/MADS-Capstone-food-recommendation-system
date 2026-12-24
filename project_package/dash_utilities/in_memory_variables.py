@@ -3,13 +3,13 @@ This module hold all precalculated variables to be used for Dash application.The
 We can also add a logic to access them from a different file storage later
 """
 import os
-from pathlib import Path
 
 from flashrank import Ranker
 from rectools.models import load_model
 from colorama import Fore,Style
 import torch
 
+from ..config import to_native_path
 from ..modeling.recommendation_utils import get_embedding_model,load_vector_store
 from ..modeling.ingredient_predictor import load_model as load_image_model
 from ..data_preprocessing.resource_access import (
@@ -34,10 +34,7 @@ _app_data = {
     "image_model":None,
     "idx_to_ingredient":None
 }
-if os.environ.get('ROOT_DIRECTORY') is None:
-    root_directory = Path(os.getcwd())
-else:
-    root_directory = Path(os.environ.get('ROOT_DIRECTORY'))
+root_directory = to_native_path(os.environ.get("ROOT_DIRECTORY", os.getcwd()))
 
 full_data = os.environ.get('IN_MEMORY_DATA','full')
 
@@ -83,7 +80,7 @@ dataset = construct_rec_train_dataset(
 #Reranker model
 reranker = Ranker(
     model_name="ms-marco-MiniLM-L-12-v2",  # NOTE: Can change to a different Flashrank model of your liking
-    cache_dir=os.environ["FLASHRANK_PATH"]
+    cache_dir=str(to_native_path(os.environ["FLASHRANK_PATH"]))
 )
 
 # Recommendation models

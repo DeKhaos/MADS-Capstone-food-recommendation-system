@@ -37,22 +37,24 @@ from flashrank import Ranker
 from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
 
+from ..config import to_native_path
 from ..data_preprocessing.default import ITEM,ITEM_ML,DASH_ID_2_DATA
 
 load_dotenv()  # load variable from .env file
 
-if os.environ["NTLK_DATA_PATH"] not in nltk.data.path:
-    nltk.data.path.append(os.environ["NTLK_DATA_PATH"])
+_ntlk_data_path = str(to_native_path(os.environ["NTLK_DATA_PATH"]))
+if _ntlk_data_path not in nltk.data.path:
+    nltk.data.path.append(_ntlk_data_path)
 
 try:
     nltk.data.find('/tokenizers/punkt_tab')  # check of module is already downloaded?
 except:
-    nltk.download('punkt_tab', download_dir=os.environ["NTLK_DATA_PATH"])
+    nltk.download('punkt_tab', download_dir=_ntlk_data_path)
 
 try:
     nltk.data.find('/corpora/stopwords')
 except:
-    nltk.download('stopwords', download_dir=os.environ["NTLK_DATA_PATH"])
+    nltk.download('stopwords', download_dir=_ntlk_data_path)
 
 class PairwiseCosineDistanceCalculator(PairwiseDistanceCalculator):
     """
@@ -414,7 +416,7 @@ def get_embedding_model(
     """
     if os.environ["EMBEDDING_PATH"] == '' or os.environ["EMBEDDING_PATH"] is None:
         raise ValueError("Local storage path for embedding models hasn't been set in .env")
-    storage_dir = Path(os.environ["EMBEDDING_PATH"])
+    storage_dir = to_native_path(os.environ["EMBEDDING_PATH"])
 
     if not os.path.exists(storage_dir / local_model_name):
         model = SentenceTransformer(huggingface_model_path) 

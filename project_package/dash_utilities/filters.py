@@ -1,5 +1,4 @@
 import os,ast
-from pathlib import Path
 import json
 
 import dash
@@ -13,6 +12,7 @@ import requests
 
 from .modals import recommendation_card,recipe_info_modal,visualization_modal
 from .model_client import THIN_MODE,MODEL_SERVICE_URL,post_recommend,get_recipe_info
+from ..config import to_native_path
 from ..data_preprocessing.default import (
     USER_SEARCH_TEMPLATE,OPERATOR_MAPPING,TRAIT_MAPPING,DASH_ID_2_DATA_v2,ITEM,
     ITEM_CAT_FEATURES,EXPLODE_ITEM_FEATURES
@@ -31,10 +31,7 @@ else:
         )
     from ..aws.data_access import build_s3_client,fetch_s3_bytes
 
-if os.environ.get('ROOT_DIRECTORY') is None:
-    root_directory = Path(os.getcwd())
-else:
-    root_directory = Path(os.environ.get('ROOT_DIRECTORY'))
+root_directory = to_native_path(os.environ.get("ROOT_DIRECTORY", os.getcwd()))
 
 def shared_filters(trigger_id, store_id):
     """

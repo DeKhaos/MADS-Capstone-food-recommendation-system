@@ -15,7 +15,6 @@ load_dotenv()  # load .env when running standalone; container env vars take prec
 
 import ast
 import os
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -25,6 +24,7 @@ from fastapi import FastAPI, HTTPException
 from loguru import logger
 
 from project_package.dash_utilities.in_memory_variables import _app_data
+from project_package.config import to_native_path
 from project_package.data_preprocessing.default import (
     ITEM, OPERATOR_MAPPING, TRAIT_MAPPING,
     DASH_ID_2_DATA_v2, USER_SEARCH_TEMPLATE,
@@ -40,7 +40,7 @@ from project_package.modeling.recommendation_utils import (
 app = FastAPI(title="model-service")
 
 # in_memory_variables loads all models/data at import (see module docstring)
-root_directory = Path(os.environ.get("ROOT_DIRECTORY", os.getcwd()))
+root_directory = to_native_path(os.environ.get("ROOT_DIRECTORY", os.getcwd()))
 constraint_df = pd.read_csv(root_directory / "data/processed/ui_feature_constraints.csv")
 constraint_df["value"] = constraint_df["value"].apply(ast.literal_eval)
 

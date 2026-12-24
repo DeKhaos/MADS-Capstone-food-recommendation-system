@@ -19,7 +19,7 @@ THIN_MODE = bool(MODEL_SERVICE_URL) or os.environ.get("THIN_MODE", "").strip().l
 if THIN_MODE:
     print(
         Fore.BLUE +
-        "THIN UI MODE actived: model compute delegated to model-service, if any."
+        "THIN UI MODE actived: model calculation delegated to model-service, if any."
         + Style.RESET_ALL
     )
 
