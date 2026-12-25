@@ -29,9 +29,29 @@
 #   container (E:\... is invisible) — use a node-local path (e.g. /tmp/capstone-repo)
 #   seeded with the repo data, and pin the pods with nodeSelector (or seed every node).
 #
+# NFS mode (nfs.enabled=true): the same path keys are reinterpreted as subdirs under
+#   nfs.share on nfs.server, and static-volumes.yaml renders csi-driver-nfs PVs
+#   (ReadWriteMany + Retain) instead of hostPath PVs. The driver mounts exactly what
+#   volumeAttributes.share says, so each volume's share attribute is <nfs.share><subdir>
+#   (e.g. repoHostPath: /MADS-repo -> share: /mnt/k8sdata/MADS-repo); the volumeHandle
+#   is only an opaque unique id. Requires csi-driver-nfs in the cluster:
+#   helm install csi-driver-nfs csi-driver-nfs/csi-driver-nfs -n kube-system.
+#   RWX means every node mounts the same data — no nodeSelector pinning needed for it.
+#
 # Images: model-service:latest / ui:latest must exist on EVERY node that schedules them
 # (build on each Pi with `make helm-build`, or push to a registry and set image.repository).
 # chroma uses the public image, pinned like docker-compose.yml.
+
+# NFS-backed static volumes: see "NFS mode" in the header. When enabled, the path keys
+# (modelService.repoHostPath, chroma.hostPath, modelService.{ntlk,flashrank,embedding}Path)
+# are subdirs under nfs.share — e.g. repoHostPath: /MADS-repo -> <share>/MADS-repo.
+nfs:
+  enabled: false
+  server: "" # NFS server hostname/IP, e.g. pi5uk — must resolve from the nodes
+  share: "" # exported path, e.g. /mnt/k8sdata
+  storageClass: nfs-csi # pairing name on PV+PVC (a pre-bound pair needs no StorageClass object)
+  mountOptions:
+    - nfsvers=4.1
 
 chroma:
   # bundled Chroma vector store (compose profile "chroma"). Set false to run without it:

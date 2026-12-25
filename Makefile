@@ -130,8 +130,9 @@ helm-build:
 ## helm upgrade --install into the HELM_NAMESPACE (default capstone); includes values-gpu.yaml
 ## when NVIDIA_RUNTIME=nvidia in .env (mirrors compose-up). Passes IN_MEMORY_DATA/DEVICE and
 ## the POSIX-absolute NTLK_DATA_PATH/FLASHRANK_PATH/EMBEDDING_PATH from .env as --set.
-## The required static-mount paths (modelService.repoHostPath, chroma.hostPath) are set in
-## helm/values.yaml — they must be paths that exist on the cluster nodes, not .env values.
+## The required static-mount paths (modelService.repoHostPath, chroma.hostPath) and the
+## NFS-mode block (nfs.enabled/server/share) are set in helm/values.yaml — they must be
+## paths that exist on the cluster nodes (or an NFS server reachable from them), not .env values.
 .PHONY: helm-up
 helm-up:
 	helm upgrade --install $(HELM_RELEASE) ./helm -n $(HELM_NAMESPACE) --create-namespace \

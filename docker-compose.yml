@@ -25,6 +25,8 @@ services:
     # no host port published: reachable only on the compose network
 
   model-service:
+    # load the image, build one if can't be found
+    image: model-service:latest
     build:
       context: .
       dockerfile: build/model-service/Dockerfile
@@ -69,6 +71,8 @@ services:
       start_period: 120s  # startup loads CSVs + all models
 
   ui:
+    # load the image, build one if can't be found
+    image: ui:latest
     build:
       context: .
       dockerfile: build/ui/Dockerfile

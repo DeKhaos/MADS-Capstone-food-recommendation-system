@@ -1,16 +1,24 @@
 {{/*
-Statically bound hostPath volumes: the datasets/models ALWAYS use them (modelService.
-repoHostPath + chroma.hostPath are required — the chart fails when empty, see
-model-service.yaml / chroma.yaml), and so does any cache path with a value. For every
-such value, a hostPath-type PV plus a pre-bound PVC (volumeName) is rendered here.
-Deleting these PVCs never touches the host directory (hostPath has no provisioner
-cleanup), so `helm-down` -> reinstall stays clean. Empty cache values render nothing
+Statically bound volumes for the datasets/models (modelService.repoHostPath +
+chroma.hostPath are required — the chart fails when empty, see model-service.yaml /
+chroma.yaml) and for any cache path with a value. Empty cache values render nothing
 here — those mounts use one shared dynamic PVC instead (model-service.yaml).
 
-`type: Directory` fails fast (clear mount error) when the path is missing on the scheduling
-node; cache dirs use DirectoryOrCreate so a fresh path is created and the app can download
-into it. storageClassName is "" on both sides so no default-StorageClass can interfere.
+Two renderings, per nfs.enabled (helm/values.yaml):
+  false (default) — hostPath-type PV + pre-bound PVC (storageClassName ""), reclaim
+    Delete; deleting such a PVC never touches the host directory. `type: Directory`
+    fails fast when the path is missing on the scheduling node; cache dirs use
+    DirectoryOrCreate so a fresh path is created and the app can download into it.
+  true — csi-driver-nfs PV (nfs.csi.k8s.io) + pre-bound PVC, ReadWriteMany + Retain;
+    the path keys are subdirs under nfs.share (volumeHandle <server>#<share>#<subdir>,
+    mirroring the driver's static-provisioning convention). Requires csi-driver-nfs
+    installed in the cluster. RWX: every node mounts the same data, no pinning needed.
+
+Deleting the pre-bound PVCs never deletes NFS data (Retain) or host directories.
 */}}
+{{- if and .Values.nfs.enabled (or (not .Values.nfs.server) (not .Values.nfs.share)) }}
+{{- fail "nfs.enabled=true requires nfs.server and nfs.share to be set in helm/values.yaml (e.g. server: pi5uk, share: /mnt/k8sdata)." }}
+{{- end }}
 {{- $statics := dict -}}
 {{- if and .Values.chroma.enabled .Values.chroma.hostPath -}}
 {{- $_ := set $statics "chroma-data" (dict "name" (printf "%s-data" (include "capstone.chroma.fullname" .)) "path" .Values.chroma.hostPath "size" .Values.chroma.persistence.size "type" "Directory" "component" "chroma") -}}
@@ -24,6 +32,12 @@ into it. storageClassName is "" on both sides so no default-StorageClass can int
 {{- end -}}
 {{- end -}}
 {{- range $key, $vol := $statics }}
+{{- if and $.Values.nfs.enabled (not (hasPrefix "/" $vol.path)) }}
+{{- fail (printf "nfs mode: %s must be a POSIX subdir under nfs.share (start with /), got %q — a Windows path can never be an NFS subdir." $vol.name $vol.path) }}
+{{- end }}
+{{- /* the driver mounts whatever volumeAttributes.share says (volumeHandle is an opaque
+       unique id), so the per-volume subdir must be part of the share attribute.*/}}
+{{- $volShare := printf "%s%s" ($.Values.nfs.share | trimSuffix "/") $vol.path }}
 ---
 apiVersion: v1
 kind: PersistentVolume
@@ -36,12 +50,29 @@ spec:
   capacity:
     storage: {{ $vol.size }}
   accessModes:
+    {{- if $.Values.nfs.enabled }}
+    - ReadWriteMany
+    {{- else }}
     - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Delete
+    {{- end }}
+  persistentVolumeReclaimPolicy: {{ if $.Values.nfs.enabled }}Retain{{ else }}Delete{{ end }}
+  {{- if $.Values.nfs.enabled }}
+  storageClassName: {{ $.Values.nfs.storageClass | quote }}
+  csi:
+    driver: nfs.csi.k8s.io
+    # opaque unique id per volume in the cluster (the driver does not parse it for mounting)
+    volumeHandle: {{ printf "%s#%s#%s" $.Values.nfs.server $.Values.nfs.share $vol.path | quote }}
+    volumeAttributes:
+      server: {{ $.Values.nfs.server | quote }}
+      share: {{ $volShare | quote }}
+  mountOptions:
+    {{- toYaml $.Values.nfs.mountOptions | nindent 4 }}
+  {{- else }}
   storageClassName: ""
   hostPath:
     path: {{ $vol.path | quote }}
     type: {{ $vol.type }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -52,8 +83,12 @@ metadata:
     app.kubernetes.io/component: {{ $vol.component }}
 spec:
   accessModes:
+    {{- if $.Values.nfs.enabled }}
+    - ReadWriteMany
+    {{- else }}
     - ReadWriteOnce
-  storageClassName: ""
+    {{- end }}
+  storageClassName: {{ if $.Values.nfs.enabled }}{{ $.Values.nfs.storageClass | quote }}{{ else }}""{{ end }}
   volumeName: {{ $vol.name }}-pv
   resources:
     requests:
