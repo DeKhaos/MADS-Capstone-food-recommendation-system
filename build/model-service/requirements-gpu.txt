@@ -4,5 +4,5 @@
 # DEVICE=cuda and pass the GPU through to the container (e.g. runtime: nvidia).
 -r requirements-base.txt
 --extra-index-url https://download.pytorch.org/whl/cu129
-torch==2.8.0+cu129
-torchvision==0.23.0+cu129
+torch==2.8.0
+torchvision==0.23.0
