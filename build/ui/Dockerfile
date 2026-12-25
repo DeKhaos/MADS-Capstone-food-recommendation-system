@@ -12,7 +12,9 @@ COPY build/ui/requirements.txt /app/requirements.txt
 # (project_package/dash_utilities/filters.py, modals.py); add it to image so
 # container is self-contained in kubernetes mode, where the ui has no data volume.
 COPY data/processed/ui_feature_constraints.csv /app/data/processed/
-RUN pip install --no-cache-dir -r requirements.txt
+# uv installs deps much faster than pip; pinned, bump deliberately
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+RUN uv pip install --system --no-cache -r requirements.txt
 
 # ROOT_DIRECTORY points at the mounted ui_feature_constraints.csv (data volume)
 ENV ROOT_DIRECTORY=/app \

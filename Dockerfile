@@ -17,12 +17,17 @@ RUN apt-get update && \
 COPY --parents project_package dash_app /app/
 COPY pyproject.toml README.md LICENSE setup.cfg /app/
 # torch/torchvision pins live in requirements-cpu.txt / requirements-gpu.txt;
-# PYTORCH_BUILD (from .env) selects which one gets installed
+# PYTORCH_BUILD (from .env) selects which one gets installed.
+# unsafe-best-match = pip's default multi-index behavior: uv's default
+# first-index strategy refuses PyPI versions when the torch index mirrors a
+# package at a different version (e.g. tqdm). Both indexes are trusted.
 COPY requirements*.txt /app/
+# uv installs deps much faster than pip; pinned, bump deliberately
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 RUN if [ "$PYTORCH_BUILD" = "gpu" ]; then \
-        pip install --no-cache-dir -r /app/requirements-gpu.txt; \
+        uv pip install --system --no-cache --index-strategy unsafe-best-match -r /app/requirements-gpu.txt; \
     else \
-        pip install --no-cache-dir -r /app/requirements-cpu.txt; \
+        uv pip install --system --no-cache --index-strategy unsafe-best-match -r /app/requirements-cpu.txt; \
     fi
 
 RUN ["mkdir", "-p","/data/model"]

@@ -19,12 +19,17 @@ WORKDIR /app
 
 COPY project_package /app/project_package
 COPY build/model-service/requirements-*.txt /app/
+# uv installs deps much faster than pip; pinned, bump deliberately
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 # torch/torchvision pins live in requirements-cpu.txt / requirements-gpu.txt;
-# PYTORCH_BUILD (from .env) selects which one gets installed
+# PYTORCH_BUILD (from .env) selects which one gets installed.
+# unsafe-best-match = pip's default multi-index behavior: uv's default
+# first-index strategy refuses PyPI versions when the torch index mirrors a
+# package at a different version (e.g. tqdm). Both indexes are trusted.
 RUN if [ "$PYTORCH_BUILD" = "gpu" ]; then \
-        pip install --no-cache-dir -r /app/requirements-gpu.txt; \
+        uv pip install --system --no-cache --index-strategy unsafe-best-match -r /app/requirements-gpu.txt; \
     else \
-        pip install --no-cache-dir -r /app/requirements-cpu.txt; \
+        uv pip install --system --no-cache --index-strategy unsafe-best-match -r /app/requirements-cpu.txt; \
     fi
 
 COPY service_app /app/service_app
