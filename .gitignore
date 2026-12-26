@@ -8,7 +8,6 @@ __pycache__/
 
 # Distribution / packaging
 .Python
-build/
 develop-eggs/
 dist/
 downloads/
@@ -209,6 +208,19 @@ __marimo__/
 
 # VSCode
 .vscode
+
+#Agent related
+.opencode/
+opencode.json
+AGENTS.md
+.agents/
+skills-lock.json
+
+#Kubernrtes
+.kube/
+
+#Docker sandbox
+sbxenv.yaml
 
 #Custom folders
 chroma_db/

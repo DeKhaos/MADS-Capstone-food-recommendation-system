@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="Food Recipe Recommendation System">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a2230"/>
+<stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="1198" height="258" rx="20" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+  <!-- fork -->
+  <g fill="#c9d1d9" transform="translate(70,63)">
+    <rect x="0" y="0" width="10" height="52" rx="5"/>
+    <rect x="22" y="0" width="10" height="52" rx="5"/>
+    <rect x="44" y="0" width="10" height="52" rx="5"/>
+    <path d="M0 48 H54 L33 76 H21 Z"/>
+    <rect x="22" y="72" width="10" height="62" rx="5"/>
+  </g>
+  <!-- heart -->
+  <path fill="#ff7b72" transform="translate(150,70) scale(1.25)" d="M50 88 C50 88 8 62 8 34 C8 18 20 8 32 8 C41 8 47 13 50 18 C53 13 59 8 68 8 C80 8 92 18 92 34 C92 62 50 88 50 88 Z"/>
+  <text x="310" y="120" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="700" fill="#e6edf3">Food Recipe Recommendation System</text>
+  <text x="310" y="168" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="22" fill="#e3b341">Semantic search &#183; Filter &amp; reranking &#183; Computer vision</text>
+</svg>

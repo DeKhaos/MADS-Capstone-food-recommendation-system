@@ -1,0 +1,20 @@
+{{ .Chart.Name }} "{{ .Release.Name }}" installed in namespace "{{ .Release.Namespace }}".
+
+Stack: chroma{{ if .Values.chroma.enabled }} (bundled, {{ .Values.chroma.image }}){{ else }} DISABLED — model-service falls back to local Chroma storage{{ end }},
+       model-service ({{ .Values.modelService.image }}), ui ({{ .Values.ui.image }}).
+
+The app images must exist on EVERY node that schedules them: build with `make helm-build`
+on the machine whose docker daemon the cluster uses — on a multi-node cluster, build on
+each node or push to a registry and set image.repository.
+
+Storage: modelService.repoHostPath + chroma.hostPath (helm/values.yaml) are REQUIRED and
+must be paths that exist on the cluster nodes; empty cache paths share one dynamic PVC.
+NFS mode: nfs.enabled/server/share in helm/values.yaml (requires csi-driver-nfs).
+
+Open the UI:           http://localhost:{{ .Values.ui.service.nodePort }}
+(model-service API:    http://localhost:{{ .Values.modelService.service.nodePort }})
+
+Or reach them from inside the cluster:
+  http://{{ include "capstone.ui.fullname" . }}:{{ .Values.ui.service.port }}
+  http://{{ include "capstone.modelService.fullname" . }}:{{ .Values.modelService.service.port }}
+  http://{{ include "capstone.chroma.fullname" . }}:8000  {{ if .Values.chroma.enabled }}(chroma){{ else }}(no chroma){{ end }}

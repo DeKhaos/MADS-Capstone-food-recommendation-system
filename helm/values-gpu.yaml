@@ -1,0 +1,18 @@
+# GPU override — the Kubernetes counterpart of docker-compose.gpu.yml.
+#
+# `make helm-up` includes this file automatically when NVIDIA_RUNTIME=nvidia in .env,
+# or manually:
+#   helm upgrade --install capstone ./helm -n capstone -f ./helm/values.yaml -f ./helm/values-gpu.yaml
+#
+# Requires:
+#   - .env with PYTORCH_BUILD=gpu + DEVICE=cuda so `make helm-build` produces a
+#     CUDA-torch image (a cpu-built image with DEVICE=cuda dies with
+#     "Torch not compiled with CUDA enabled")
+#   - a cluster with NVIDIA GPU nodes + the nvidia device plugin exposing
+#     nvidia.com/gpu (the Docker Desktop cluster in this repo's sandbox has none)
+
+modelService:
+  device: cuda
+  resources:
+    limits:
+      nvidia.com/gpu: 1

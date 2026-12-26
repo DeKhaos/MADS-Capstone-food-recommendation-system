@@ -1,0 +1,90 @@
+{{/*
+Statically bound volumes: the required dataset/model paths (modelService.repoHostPath +
+chroma.hostPath — the chart fails when empty) plus any cache path with a value. Empty
+cache values render nothing here; those mounts use one shared dynamic PVC instead
+(model-service.yaml). Two renderings per nfs.enabled (values.yaml): hostPath PV +
+pre-bound PVC (default), or csi-driver-nfs PV (RWX + Retain) when enabled.
+Deleting the pre-bound PVCs never deletes NFS data or host directories.
+*/}}
+{{- /* --- Guard: NFS mode needs server + share --- */}}
+{{- if and .Values.nfs.enabled (or (not .Values.nfs.server) (not .Values.nfs.share)) }}
+{{- fail "nfs.enabled=true requires nfs.server and nfs.share to be set in helm/values.yaml (e.g. server: raspberrypi, share: /mnt/share_data)." }}
+{{- end }}
+{{- /* --- Collect required dataset/model volumes into $statics --- */}}
+{{- $statics := dict -}}
+{{- if and .Values.chroma.enabled .Values.chroma.hostPath -}}
+{{- $_ := set $statics "chroma-data" (dict "name" (printf "%s-data" (include "capstone.chroma.fullname" .)) "path" .Values.chroma.hostPath "size" .Values.chroma.persistence.size "type" "Directory" "component" "chroma") -}}
+{{- end -}}
+{{- if .Values.modelService.repoHostPath -}}
+{{- $_ := set $statics "ms-data" (dict "name" (printf "%s-data" (include "capstone.modelService.fullname" .)) "path" .Values.modelService.repoHostPath "size" .Values.modelService.persistence.dataSize "type" "Directory" "component" "model-service") -}}
+{{- end -}}
+{{- /* --- Collect cache-path volumes (DirectoryOrCreate: fresh paths get created) --- */}}
+{{- range $key, $path := dict "nltk" .Values.modelService.ntlkDataPath "flashrank" .Values.modelService.flashrankPath "embedding" .Values.modelService.embeddingPath -}}
+{{- if $path -}}
+{{- $_ := set $statics (printf "ms-%s-cache" $key) (dict "name" (printf "%s-%s-cache" (include "capstone.modelService.fullname" $) $key) "path" $path "size" $.Values.modelService.persistence.cacheSize "type" "DirectoryOrCreate" "component" "model-service") -}}
+{{- end -}}
+{{- end -}}
+{{- /* --- Render one PV + pre-bound PVC pair per collected volume --- */}}
+{{- range $key, $vol := $statics }}
+{{- if and $.Values.nfs.enabled (not (hasPrefix "/" $vol.path)) }}
+{{- fail (printf "nfs mode: %s must be a POSIX subdir under nfs.share (start with /), got %q — a Windows path can never be an NFS subdir." $vol.name $vol.path) }}
+{{- end }}
+{{- /* the driver mounts whatever volumeAttributes.share says (volumeHandle is an opaque
+       unique id), so the per-volume subdir must be part of the share attribute.*/}}
+{{- $volShare := printf "%s%s" ($.Values.nfs.share | trimSuffix "/") $vol.path }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ $vol.name }}-pv
+  labels:
+    {{- include "capstone.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $vol.component }}
+spec:
+  capacity:
+    storage: {{ $vol.size }}
+  accessModes:
+    {{- if $.Values.nfs.enabled }}
+    - ReadWriteMany
+    {{- else }}
+    - ReadWriteOnce
+    {{- end }}
+  persistentVolumeReclaimPolicy: {{ if $.Values.nfs.enabled }}Retain{{ else }}Delete{{ end }}
+  {{- if $.Values.nfs.enabled }}
+  storageClassName: {{ $.Values.nfs.storageClass | quote }}
+  csi:
+    driver: nfs.csi.k8s.io
+    # opaque unique id per volume in the cluster (the driver does not parse it for mounting)
+    volumeHandle: {{ printf "%s#%s#%s" $.Values.nfs.server $.Values.nfs.share $vol.path | quote }}
+    volumeAttributes:
+      server: {{ $.Values.nfs.server | quote }}
+      share: {{ $volShare | quote }}
+  mountOptions:
+    {{- toYaml $.Values.nfs.mountOptions | nindent 4 }}
+  {{- else }}
+  storageClassName: ""
+  hostPath:
+    path: {{ $vol.path | quote }}
+    type: {{ $vol.type }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $vol.name }}
+  labels:
+    {{- include "capstone.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $vol.component }}
+spec:
+  accessModes:
+    {{- if $.Values.nfs.enabled }}
+    - ReadWriteMany
+    {{- else }}
+    - ReadWriteOnce
+    {{- end }}
+  storageClassName: {{ if $.Values.nfs.enabled }}{{ $.Values.nfs.storageClass | quote }}{{ else }}""{{ end }}
+  volumeName: {{ $vol.name }}-pv
+  resources:
+    requests:
+      storage: {{ $vol.size }}
+{{- end }}

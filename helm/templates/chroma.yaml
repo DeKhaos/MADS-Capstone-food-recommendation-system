@@ -1,0 +1,73 @@
+{{- if .Values.chroma.enabled }}
+{{- if not .Values.chroma.hostPath }}
+{{- fail "chroma.hostPath is required when chroma.enabled: set it in helm/values.yaml to the Chroma store dir as seen by the cluster nodes (chunk mode: <repo>/data/processed/first_chunk_chroma_db, full mode: <repo>/data/processed/chroma_db). On Docker Desktop kind nodes that path must exist inside the node container (E:\\... is invisible) — seed it and pin chroma.nodeSelector accordingly, or disable chroma and let model-service use its local-Chroma fallback." }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "capstone.chroma.fullname" . }}
+  labels:
+    {{- include "capstone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: chroma
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO PVC: a rolling update would fight over the single volume
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: chroma
+  template:
+    metadata:
+      labels:
+        {{- include "capstone.labels" . | nindent 8 }}
+        app.kubernetes.io/component: chroma
+    spec:
+      {{- with .Values.chroma.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: chroma
+          image: {{ .Values.chroma.image }}
+          # image ENTRYPOINT is already "chroma" (same as docker-compose.yml)
+          args: ["run", "--host", "0.0.0.0", "--port", "8000", "--path", "/data"]
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            # always RW: chroma writes its sqlite/WAL here (never mount this ro)
+            - name: data
+              mountPath: /data
+          {{- with .Values.chroma.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "capstone.chroma.fullname" . }}-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "capstone.chroma.fullname" . }}
+  labels:
+    {{- include "capstone.labels" . | nindent 4 }}
+    app.kubernetes.io/component: chroma
+spec:
+  type: ClusterIP # not published: reachable only inside the cluster, like compose
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: chroma
+{{- end }}

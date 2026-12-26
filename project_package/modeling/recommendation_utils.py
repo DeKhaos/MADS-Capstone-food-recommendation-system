@@ -37,22 +37,24 @@ from flashrank import Ranker
 from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
 
+from ..config import to_native_path
 from ..data_preprocessing.default import ITEM,ITEM_ML,DASH_ID_2_DATA
 
 load_dotenv()  # load variable from .env file
 
-if os.environ["NTLK_DATA_PATH"] not in nltk.data.path:
-    nltk.data.path.append(os.environ["NTLK_DATA_PATH"])
+_ntlk_data_path = str(to_native_path(os.environ["NTLK_DATA_PATH"]))
+if _ntlk_data_path not in nltk.data.path:
+    nltk.data.path.append(_ntlk_data_path)
 
 try:
     nltk.data.find('/tokenizers/punkt_tab')  # check of module is already downloaded?
 except:
-    nltk.download('punkt_tab', download_dir=os.environ["NTLK_DATA_PATH"])
+    nltk.download('punkt_tab', download_dir=_ntlk_data_path)
 
 try:
     nltk.data.find('/corpora/stopwords')
 except:
-    nltk.download('stopwords', download_dir=os.environ["NTLK_DATA_PATH"])
+    nltk.download('stopwords', download_dir=_ntlk_data_path)
 
 class PairwiseCosineDistanceCalculator(PairwiseDistanceCalculator):
     """
@@ -286,8 +288,13 @@ def load_vector_store(
             collection_name=collection_name,
             embedding_function=embedding_model,
         )
-    except:
-        print("Couldn't load the cloud Chroma vectorstore, switching to local storage.")
+    except Exception:
+        if os.environ.get("CHROMA_HOST_IP"):  # initial we try to connect to a remote host, so raise exception
+            host_ip = os.environ['CHROMA_HOST_IP']
+            if host_ip != "chroma":
+                raise ConnectionError(f"Couldn't connect to the Chroma vectorstore host:{host_ip}")
+        # connect to a local one instead when CHROMA_HOST_IP is None or 'chroma' - the container name in docker compose
+        print("Couldn't load the remote Chroma vectorstore, switching to local storage.")
         vectorstore = Chroma(
             collection_name=collection_name,
             embedding_function=embedding_model,
@@ -409,7 +416,7 @@ def get_embedding_model(
     """
     if os.environ["EMBEDDING_PATH"] == '' or os.environ["EMBEDDING_PATH"] is None:
         raise ValueError("Local storage path for embedding models hasn't been set in .env")
-    storage_dir = Path(os.environ["EMBEDDING_PATH"])
+    storage_dir = to_native_path(os.environ["EMBEDDING_PATH"])
 
     if not os.path.exists(storage_dir / local_model_name):
         model = SentenceTransformer(huggingface_model_path) 
@@ -421,49 +428,6 @@ def get_embedding_model(
     )
 
     return embedding_model
-
-def keep_n_labels(
-    df: pd.DataFrame,
-    feature: str,
-    require_explode: bool = False,
-    labels: Union[List[str],int] = 10
-):
-    """
-    Utilize function set up dataframe for recommendation result analysis. Keep only n top repeated labels.
-
-    Parameters
-    ----------
-
-    df: pd.DataFrame
-        Path to the directory of the model in HuggingFace
-
-    feature: str
-        The column to process.
-
-    require_explode: bool
-        Set to True to convert the feature to long format if the values of feature are list.
-
-    labels:Union[List[str],int]
-        If number, keep the top 'labels'. If a list, will try to retain those labels after filtering.
-
-    Returns
-    ----------
-    process_data: pd.DataFrame
-    """
-
-    process_data = df.copy()
-
-    if  require_explode:
-        process_data = process_data.explode(feature)
-
-    if isinstance(labels,int):
-        retrieve_labels = process_data[feature].value_counts().index[:labels]
-    else:
-        retrieve_labels = labels
-        
-    process_data = process_data.loc[process_data[feature].isin(retrieve_labels)].reset_index(drop = True)
-
-    return process_data
 
 def get_random_weighted_items(
     df: pd.DataFrame,

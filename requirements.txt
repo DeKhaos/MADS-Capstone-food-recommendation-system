@@ -1,3 +1,4 @@
+# base dependencies file
 aiohappyeyeballs==2.6.1
 aiohttp==3.13.3
 aiosignal==1.4.0
@@ -25,6 +26,7 @@ debugpy==1.8.20
 decorator==5.2.1
 dill==0.4.0
 executing==2.2.1
+fastapi==0.168.0
 filelock==3.20.3
 flake8==7.3.0
 FlashRank==0.2.10
@@ -126,6 +128,7 @@ typer-slim==0.21.1
 typing_extensions==4.15.0
 tzdata==2025.3
 urllib3==2.6.3
+uvicorn==0.56.0
 wcwidth==0.6.0
 Werkzeug==3.1.5
 wheel==0.46.3
@@ -133,7 +136,4 @@ win32_setctime==1.2.0
 xxhash==3.6.0
 yarl==1.22.0
 zipp==3.23.0
---extra-index-url https://download.pytorch.org/whl/cu129
-torch==2.8.0+cu129
-torchvision==0.23.0+cu129
 -e .

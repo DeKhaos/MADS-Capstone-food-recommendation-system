@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 import ast
 
 import dash_mantine_components as dmc
@@ -10,10 +9,9 @@ import dash
 import numpy as np
 import pandas as pd
 
-if os.environ.get('ROOT_DIRECTORY') is None:
-    root_directory = Path(os.getcwd())
-else:
-    root_directory = Path(os.environ.get('ROOT_DIRECTORY'))
+from ..config import to_native_path
+
+root_directory = to_native_path(os.environ.get("ROOT_DIRECTORY", os.getcwd()))
 
 def create_login_modal(login_id: str):
     """

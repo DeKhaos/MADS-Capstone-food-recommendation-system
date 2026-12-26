@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "project_package"
-version = "0.0.1"
+version = "1.0.0"
 description = "MADS Capstone Project: A food recipe recommendation system to help users find a matching recipe, its nutrient, cooking steps, etc."
 authors = [
   { name = "Kha Nguyen" , email = "minhkha@umich.edu" },
