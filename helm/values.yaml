@@ -98,6 +98,7 @@ modelService:
 ui:
   image: ui:latest
   imagePullPolicy: IfNotPresent
+  nodeSelector: {} # e.g. {kubernetes.io/hostname: pi-server} — multi-node: pin to the data node
   service:
     type: NodePort
     port: 8080
