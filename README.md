@@ -1,7 +1,26 @@
-# Food recipe recommendation system
+<h1 align="center">
+  <img src="references/readme_banner.svg" alt="Food Recipe Recommendation System" width="800">
+</h1>
+
+<div align="center">
+
+**Find your next meal — recipe recommendations with semantic search, reranked filtering & computer vision.**
+
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.8-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
+[![Dash](https://img.shields.io/badge/Dash-4.0-1F77B4?style=flat-square)](https://dash.plotly.com)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Chroma](https://img.shields.io/badge/Chroma-vector%20store-555555?style=flat-square)](https://www.trychroma.com)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
+[![Docker](https://img.shields.io/badge/Docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-Helm-326CE5?style=flat-square&logo=kubernetes&logoColor=white)](https://helm.sh)
+[![License](https://img.shields.io/github/license/DeKhaos/MADS-Capstone-food-recommendation-system?style=flat-square&color=6E7781)](LICENSE)
+
+</div>
 
 ## Table of Contents
 - [About this project](#about-this-project)
+- [What you can do](#what-you-can-do)
 - [Getting started](#getting-started)
     - [Environment Setup](#environment-setup)
     - [Data & models access](#data--models-access)
@@ -19,13 +38,21 @@
 
 ## About this project
 
-A food recipe recommendation system built to help users find matching recipes based on searching criteria, it can support long-term and short-term preferences by using query modification technique. The UI support a large change of filter criterias and support different recommendation models.
+A food recipe recommendation system built to help users find matching recipes based on search criteria. It supports long-term and short-term preferences through a query-modification technique, and the UI supports a wide range of filter criteria and different recommendation models.
+
+## What you can do
+
+- 🔍 **Semantic recipe search** — find recipes with natural-language queries via Chroma vector search
+- 📷 **Search by ingredient image** — classify ingredients in photo with a PyTorch model and discover recipes that use it
+- 🧠 **Long- & short-term preferences** — the query-modification technique adapts suggestions to both your recent and lasting taste
+- 🎯 **Multiple recommendation models** — BM25, SVD, or LightFM for recommendation , reranked with FlashRank
+- 🐳 **Runs anywhere** — local Python, Docker Compose (CPU or GPU), or Kubernetes/Helm (single-node kind or a multi-node cluster)
 
 ![Food recipe recommendation system](references/readme_image.JPG)
 
 ## Getting started
 
-This project requires the installation of `pip` and `make` command to work. The project runs stable on Python version 3.11.
+This project requires `pip` and the `make` command to work. It runs stable on Python 3.11.
 
 ### Environment Setup
 
@@ -49,7 +76,7 @@ pip install -r requirements-cpu.txt   # CPU-only machines
 pip install -r requirements-gpu.txt   # CUDA machines (torch==2.8.0+cu129)
 ```
 
-or you can also use the customized Makefile command, which include creating .env variables from template (`PYTORCH_BUILD=cpu|gpu` in `.env` selects the torch wheels, default `cpu`):
+or use the Makefile command, which also creates the `.env` variables from the template (`PYTORCH_BUILD=cpu|gpu` in `.env` selects the torch wheels, default `cpu`):
 
 ```
 make setup
@@ -64,26 +91,26 @@ The data we used for this project is a combination of two datasets which are ava
 - [Food.com - Recipes and Reviews](https://www.kaggle.com/datasets/irkaal/foodcom-recipes-and-reviews)
 - [foodRecSys-V1](https://www.kaggle.com/datasets/elisaxxygao/foodrecsysv1)
 
-We only saved a a few small chunks of processed datasets in the repository for demo purpose. To download the entire datasets, vector databases, and models trained the full dataset, please refer to [Food recipes & reviews for recommendation system](https://www.kaggle.com/datasets/dekhaos/food-recipes-and-reviews-for-recommendation-system) for full installation guide.
+We only saved a few small chunks of the processed datasets in the repository for demo purposes. To download the entire datasets, vector databases, and models trained on the full dataset, please refer to Kaggle dataset [Food recipes & reviews for recommendation system](https://www.kaggle.com/datasets/dekhaos/food-recipes-and-reviews-for-recommendation-system) for the full installation guide.
 
 <u>NOTE:</u>
 
-To be able to run the UI application as demo with at least chunk datasets. You would need to download:
+To run the UI application as a demo with at least the chunk dataset, you need to download:
 - Chunk Chroma vectorstore cache to `data/processed/first_chunk_chroma_db`
 - Image classification model to `models/ingredient_models`
 
 ### Credentials & configuration
 
-In the `.env` file (or `.env_template` if you haven't run `make setup`). There are some key variables that are required to host the application in AWS. If you don't plan to deploy it in the cloud, you can just fill in the paths to store the models then run the application locally. Some of the important configurations are:
+The `.env` file (or `.env_template` if you haven't run `make setup`) holds the configuration; some variables are required to host the application in AWS. If you don't plan to deploy to the cloud, just fill in the paths to store the models and run the application locally. The important ones:
 
 | Variable | Effect |
 |---|---|
 | `PYTORCH_BUILD` | `cpu` or `gpu`: selects which torch wheels get installed in the `model-service` image (and the legacy root image via `make docker-build`), and which root `requirements-<value>.txt` file `make requirements` installs |
 | `DEVICE` | `cpu` or `cuda`: passed into the containers and read by the app/model-service at runtime. Keep `cpu` unless you also set `PYTORCH_BUILD=gpu` and GPU passthrough — `DEVICE=cuda` in a CPU-only container fails with "Torch not compiled with CUDA enabled" |
-| `NVIDIA_RUNTIME` | empty (default): CPU containers. Set to `nvidia` (together with `DEVICE=cuda` and `PYTORCH_BUILD=gpu`) to switch on GPU: `make compose-up` then includes `docker-compose.gpu.yml` (nvidia GPU reservation for `model-service`) and `make docker-run` passes `--gpus all`. Requires an NVIDIA driver visible to Docker (e.g: Docker Desktop: WSL2 backend with GPU support enabled) |
+| `NVIDIA_RUNTIME` | empty (default): CPU containers. Set to `nvidia` (together with `DEVICE=cuda` and `PYTORCH_BUILD=gpu`) to switch on GPU: `make compose-up` then includes `docker-compose.gpu.yml` (nvidia GPU reservation for `model-service`) and `make docker-run` passes `--gpus all`. Requires an NVIDIA driver visible to Docker (e.g. Docker Desktop with the WSL2 backend and GPU support enabled) |
 | `IN_MEMORY_DATA` | `chunk` (default) or `full` dataset mode |
 | `DASH_DEBUG_MODE` | `false` (default) or `true`: Dash UI debug mode|
-| `THIN_MODE` | `false` (default) or `true`: Use to test UI skeleton in development (work with legacy Dockerfile & local UI run), can normally be ignored|
+| `THIN_MODE` | `false` (default) or `true`: use to test the UI skeleton in development (works with the legacy Dockerfile & local UI run); can normally be ignored|
 | `CHROMA_PERSIST_DIR` | host directory mounted as the chroma data volume |
 | `NTLK_DATA_PATH`, `FLASHRANK_PATH`, `EMBEDDING_PATH` | host cache directories mounted into `model-service`; empty/unset falls back to a named Docker volume, where the modules auto-download their caches on first start |
 | `CHROMA_HOST_IP` | unset/empty uses the bundled chroma container; set to a remote host to use an external Chroma server instead |
@@ -91,11 +118,11 @@ In the `.env` file (or `.env_template` if you haven't run `make setup`). There a
 
 ### UI initialization
 
-We have a few models available in `models/recommendation_models/first_chunk` trained using the first chunk of datasets only. Models trained on fulldataset can be downloaded from Kaggle and copy to `models/recommendation_models/full_dataset` to use.
+We have a few models available in `models/recommendation_models/first_chunk` trained using the first chunk of datasets only. Models trained on the full dataset can be downloaded from Kaggle and copied to `models/recommendation_models/full_dataset` to use.
 
-For image classification models, due to storage limit in Github we can't create a toy version. Please follow the instruction in the relevant notebooks to retrain the models and copy it to `models/ingredient_models` to use the `image_search` page, or refer to [Data & models access](#data--models-access) on how to download.
+For image classification models, due to storage limits on GitHub we can't commit a toy version. Please follow the instructions in the relevant notebooks to retrain the models and copy them to `models/ingredient_models` to use the `image_search` page, or refer to [Data & models access](#data--models-access) on how to download.
 
-To run the web UI locally, you can run the following command, it will host the application in local port 8080. Please note if this is the first time you run the application, it will attempt to download some embedding models and nltk packages.
+To run the web UI locally, you can run the following command, it will host the application on local port 8080. Please note if this is the first time you run the application, it will attempt to download some embedding models and nltk packages.
 
 ```
 python -m dash_app.app
@@ -118,18 +145,18 @@ docker compose up -d
 To utilize your nvidia GPU to run models instead (`DEVICE=cuda` + `PYTORCH_BUILD=gpu` in `.env`), set `NVIDIA_RUNTIME=nvidia` and run:
 
 ```
-make compose-up`
+make compose-up
 ```
 
 The UI is served on http://localhost:8080 and the model-service API on http://localhost:8001 (chroma stays on the internal compose network).
 
-The thin-UI HTTP mode is enabled, this is meant to run together with other containers to reduce the load on the frontend when running on only 1 process with `docker-compose`. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`).
+The thin-UI HTTP mode is enabled; this is meant to run together with the other containers to reduce the load on the frontend when running as a single `docker-compose` stack. In the `ui` container the same Flask app is served by gunicorn (`dash_app.app:server`, see `build/ui/Dockerfile`).
 
 The model-service can also run standalone outside Docker (with the root requirements installed and `.env` filled in): run `python -m service_app.main` from the repository root.
 
 <u>NOTE:</u>
 
-After building the images, it will be used for the next rerun of make commands, so to change the `PYTORCH_BUILD` you would need to delete the images and build again.
+Built images are reused on subsequent `make` runs, so to change `PYTORCH_BUILD` you need to delete the images and build again.
 
 ### Kubernetes (Helm)
 
@@ -181,9 +208,9 @@ The UI is served on http://localhost:8080.
 
 ## Support materials 
 
-In the `notebooks` directory. There are many support notebooks used for data preprocessing and model training pipeline.
+The `notebooks` directory contains the support notebooks for the data preprocessing and model training pipeline.
 
-There is a in-built `project_package` package for the project which store all functionalities used in the notebook and the Dash UI application. You can be import it directly with `import project_package`.
+There is a built-in `project_package` package which stores all the functionality used in the notebooks and the Dash UI application. You can import it directly with `import project_package`.
 
 ### Image multiclassification
 
@@ -191,11 +218,11 @@ To retrain the `torch` models used in the UI for image tasks, please look at not
 
 ### Recommendation models
 
-To retrain the the recommendation models on full dataset, please take a look at notebook No.6.
+To retrain the recommendation models on the full dataset, please take a look at notebook No.6.
 
 ### AWS Bedrock feature engineering
 
-The `scripts` directory contains all support scripts for preproducing the feature engineering step in AWS, database schema, and data migration to RDS.
+The `scripts` directory contains the support scripts for the AWS feature-engineering step, the database schema, and the data migration to RDS.
 
 ## Project Organization
 
@@ -242,7 +269,7 @@ The `scripts` directory contains all support scripts for preproducing the featur
 ```
 
 ## Contributors
-* Kha Nguyen (minhkha@umich.edu)
+* Kha Nguyen - Maintainer (minhkha@umich.edu)
 * Naiwen Duan (nduan@umich.edu)
 * Susan Oseili (susanhat@umich.edu)
 * Jordan Huang (jordanhu@umich.edu)
