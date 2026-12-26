@@ -9,17 +9,14 @@ PYTORCH_BUILD := $(or $(PYTORCH_BUILD),$(shell sed -n 's/^PYTORCH_BUILD=//p' .en
 DEVICE := $(or $(DEVICE),$(shell sed -n 's/^DEVICE=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),cpu)
 IN_MEMORY_DATA := $(or $(IN_MEMORY_DATA),$(shell sed -n 's/^IN_MEMORY_DATA=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r'),chunk)
 
-# Cache paths: scripts/native_env.py reads them from .env and rewrites each to the
-# current OS's native path. `helm-up` passes them to helm only when
-# POSIX-absolute (start with /) — Windows (E:\...) or relative values fall back to
-# the shared dynamic cache PVC, since a hostPath PV can never reference them from a
-# Linux node. Env/CLI overrides win, like above.
+# Cache paths: read from .env and rewritten to native OS paths by scripts/native_env.py.
+# helm-up passes them to helm only when POSIX-absolute; Windows/relative values fall back
+# to the shared dynamic cache PVC (a hostPath PV can never reference E:\... from a node).
 NTLK_DATA_PATH := $(or $(NTLK_DATA_PATH),$(shell $(PYTHON_INTERPRETER) scripts/native_env.py NTLK_DATA_PATH))
 FLASHRANK_PATH := $(or $(FLASHRANK_PATH),$(shell $(PYTHON_INTERPRETER) scripts/native_env.py FLASHRANK_PATH))
 EMBEDDING_PATH := $(or $(EMBEDDING_PATH),$(shell $(PYTHON_INTERPRETER) scripts/native_env.py EMBEDDING_PATH))
 
-# GPU switch: empty/unset = CPU containers; "nvidia" makes compose-up include
-# docker-compose.gpu.yml (deploy GPU reservation) and docker-run pass --gpus all
+# GPU switch: "nvidia" in .env → compose-up includes docker-compose.gpu.yml, docker-run passes --gpus all
 NVIDIA_RUNTIME := $(shell sed -n 's/^NVIDIA_RUNTIME=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
 
 #################################################################################
@@ -122,8 +119,9 @@ HELM_NAMESPACE := $(or $(HELM_NAMESPACE),capstone)
 # nfs.enabled in helm/values.yaml
 NFS_ENABLED := $(shell awk '/^nfs:/{f=1;next} f&&/enabled:/{print $$2;exit}' helm/values.yaml 2>/dev/null | tr -d '\r')
 
-## Build the model-service + ui images for kubernetes mode (.env drives PYTORCH_BUILD/DEVICE/IN_MEMORY_DATA).
-## Cluster only sees images built by its own daemon, so we might need to push it to a registry later.
+## Build the model-service + ui images for kubernetes mode (.env drives PYTORCH_BUILD/DEVICE/IN_MEMORY_DATA)
+# Multi-node clusters can't see these local images — push them to a registry and
+# set image repository in helm/values.yaml.
 .PHONY: helm-build
 helm-build:
 	docker build -f build/model-service/Dockerfile \
@@ -133,14 +131,11 @@ helm-build:
 		-t model-service:latest .
 	docker build -f build/ui/Dockerfile -t ui:latest .
 
-## helm upgrade --install into the HELM_NAMESPACE; includes values-gpu.yaml
-## when NVIDIA_RUNTIME=nvidia in .env (mirrors compose-up). Passes IN_MEMORY_DATA/DEVICE and
-## the POSIX-absolute NTLK_DATA_PATH/FLASHRANK_PATH/EMBEDDING_PATH from .env as --set.
-## The required static-mount paths (modelService.repoHostPath, chroma.hostPath) and the
-## NFS-mode block (nfs.enabled/server/share) are set in helm/values.yaml — they must be
-## paths that exist on the cluster nodes (or an NFS server reachable from them), not .env values.
-## When nfs.enabled=true, the cluster is checked for the csi-driver-nfs CSI driver first;
-## helm-up aborts with install instructions when it is missing.
+
+# Required static path keys (modelService.repoHostPath, chroma.hostPath) and the
+# NFS-mode block are set in helm/values.yaml. Cache path settings (NTLK_DATA_PATH,etc.) are
+# prioritized in order: .env > helm/values.yaml
+
 .PHONY: helm-up
 helm-up:
 ifeq ($(NFS_ENABLED),true)

@@ -8,6 +8,7 @@
     - [Credentials & configuration](#credentials--configuration)
     - [UI initialization](#ui-initialization)
     - [Containerized services](#containerized-services)
+    - [Kubernetes (Helm)](#kubernetes-helm)
     - [Legacy Docker single-container](#legacy-docker-single-container)
 - [Support materials](#support-materials)
     - [Image multiclassification](#image-multiclassification)
@@ -130,6 +131,41 @@ The model-service can also run standalone outside Docker (with the root requirem
 
 After building the images, it will be used for the next rerun of make commands, so to change the `PYTORCH_BUILD` you would need to delete the images and build again.
 
+### Kubernetes (Helm)
+
+The `helm/` chart deploys the same three services (chroma + model-service + ui) as the compose setup — the Kubernetes counterpart of `docker-compose.yml`. It works against a local single-node cluster (e.g. Docker Desktop kind) or a multi-node cluster (e.g. Raspberry Pi). You need `helm` and `kubectl` pointed at your cluster.
+
+1. Set the two **required** path keys in `helm/values.yaml`. They must be paths as seen by the cluster *nodes* (the chart fails with a helpful message when they are empty):
+   - `modelService.repoHostPath`: the repo root — `data/` + `models/` are mounted read-only into model-service
+   - `chroma.hostPath`: the Chroma store dir (`data/processed/first_chunk_chroma_db` in chunk mode, `chroma_db` in full mode)
+
+   Optional: set `nfs.enabled/server/share` to serve those paths from an NFS server instead of each node's disk (requires the csi-driver-nfs plugin), and `modelService.{ntlkDataPath,flashrankPath,embeddingPath}` for cache directories (empty falls back to one shared dynamic PVC, like compose's named volumes).
+
+2. Build the app images with the `.env`-driven args:
+
+   ```
+   make helm-build
+   ```
+
+   A cluster can only run images that exist on the nodes scheduling the pods. A single-node local cluster uses the images you just built; on a **multi-node cluster, push the images to a registry** so every node can pull them:
+
+   ```
+   docker tag model-service:latest <registry>/model-service:latest
+   docker tag ui:latest <registry>/ui:latest
+   docker push <registry>/model-service:latest
+   docker push <registry>/ui:latest
+   ```
+
+   and point `modelService.image` / `ui.image` in `helm/values.yaml` at the pushed references (or build on every node instead).
+
+3. Deploy:
+
+   ```
+   make helm-up
+   ```
+
+   `make helm-down` removes the release.
+
 ### Legacy Docker single-container
 
 The root `Dockerfile` builds an all-in-one image (UI + models in one container). It reads the same `.env`-driven variables as the compose setup, via Makefile targets that interpolate `.env` at build/run time:
@@ -176,6 +212,8 @@ The `scripts` directory contains all support scripts for preproducing the featur
 ├── build              <- Dockerfiles and pinned requirements for each container image.
 │
 ├── docker-compose.yml <- Orchestrates the chroma, model-service and ui containers.
+│
+├── helm               <- Kubernetes/Helm chart deploying the same three services.
 │
 ├── data
 │   ├── external       <- Store dummy datasets.

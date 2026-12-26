@@ -1,13 +1,8 @@
 {{- /*
-CHROMA_HOST_IP resolution (mirrors docker-compose.yml):
-  1. modelService.chromaHostIp set  -> use it (external Chroma server)
-  2. else chroma.enabled            -> the bundled chroma Service name (DNS, like the compose network)
-  3. else                           -> unset; the app falls back to local Chroma storage
-                                         under /app/data/processed/<chroma dir>
-
-Storage sourcing (see values.yaml): the datasets/models ALWAYS come from the static
-hostPath PV of the repo (modelService.repoHostPath, required — rendered by
-static-volumes.yaml). The cache mounts are dynamic-or-static per cache path value.
+CHROMA_HOST_IP resolution (mirrors docker-compose.yml): chromaHostIp value wins;
+else the bundled chroma Service name when chroma.enabled; else unset — the app then
+falls back to local Chroma storage under /app/data/processed. Datasets/models always
+come from the static repo PV (modelService.repoHostPath, required; see values.yaml).
 */}}
 {{- if not .Values.modelService.repoHostPath }}
 {{- fail "modelService.repoHostPath is required: the datasets/models are always served from a static hostPath PV. Set it in helm/values.yaml to the repo root path as seen by the node running model-service (Pi: e.g. /home/pi/MADS-Capstone-food-recommendation-system; Docker Desktop kind nodes: a path inside the node container such as /tmp/capstone-repo, seeded with the repo data/ + models/)." }}

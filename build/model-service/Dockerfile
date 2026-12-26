@@ -23,9 +23,6 @@ COPY build/model-service/requirements-*.txt /app/
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 # torch/torchvision pins live in requirements-cpu.txt / requirements-gpu.txt;
 # PYTORCH_BUILD (from .env) selects which one gets installed.
-# unsafe-best-match = pip's default multi-index behavior: uv's default
-# first-index strategy refuses PyPI versions when the torch index mirrors a
-# package at a different version (e.g. tqdm). Both indexes are trusted.
 RUN if [ "$PYTORCH_BUILD" = "gpu" ]; then \
         uv pip install --system --no-cache --index-strategy unsafe-best-match -r /app/requirements-gpu.txt; \
     else \
